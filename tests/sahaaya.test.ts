@@ -14,6 +14,7 @@ import {
   advanceTaskConversation,
   buildGeneralFallbackResponse,
   classifyPendingConfirmationReply,
+  parseMapsRefinement,
   parseNaturalCommand,
 } from '../src/utils/commandIntentEngine';
 import {
@@ -902,29 +903,29 @@ async function runTests() {
     passed += 1;
   }
 
-  // Test 35: New conversation starts in general mode without welfare or name prompts
+  // Test 35: New conversation starts in open-ended conversational mode without restrictive command framing or welfare prompts
   {
     const enGreeting = TRANSLATIONS.en.assistant.initialGreeting;
     assert.ok(!/welfare|senior citizen application|applicant|full name/i.test(enGreeting));
-    assert.match(enGreeting, /search for something|open a website|prepare a message|help you with a form/i);
+    assert.match(enGreeting, /Hello! I'm Sahaaya\. What would you like help with today\?/i);
     assert.equal(TRANSLATIONS.en.welcome.quickCapabilities.length, 5);
     assert.equal(TRANSLATIONS.en.assistant.generalExamples.length, 5);
     passed += 1;
   }
 
-  // Test 36: Default greeting is general-purpose across English, Hindi, and Kannada
+  // Test 36: Default greeting is natural and open-ended across English, Hindi, and Kannada
   {
     assert.equal(
       TRANSLATIONS.en.assistant.initialGreeting,
-      "Hello! I'm Sahaaya. How can I help you today? You can ask me to search for something, open a website, prepare a message, or help you with a form."
+      "Hello! I'm Sahaaya. What would you like help with today?"
     );
     assert.equal(
       TRANSLATIONS.hi.assistant.initialGreeting,
-      'नमस्ते! मैं सहाय हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ? आप मुझसे कुछ खोजने, वेबसाइट खोलने, संदेश तैयार करने या फॉर्म भरने में मदद मांग सकते हैं।'
+      'नमस्ते! मैं सहाय हूँ। आज मैं आपकी क्या मदद कर सकती हूँ?'
     );
     assert.equal(
       TRANSLATIONS.kn.assistant.initialGreeting,
-      'ನಮಸ್ಕಾರ! ನಾನು ಸಹಾಯಾ. ಇಂದು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ? ನೀವು ಮಾಹಿತಿ ಹುಡುಕಲು, ವೆಬ್ಸೈಟ್ ತೆರೆಯಲು, ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಲು ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಲು ನನ್ನನ್ನು ಕೇಳಬಹುದು.'
+      'ನಮಸ್ಕಾರ! ನಾನು ಸಹಾಯಾ. ಇಂದು ನಾನು ನಿಮಗೆ ಏನು ಸಹಾಯ ಮಾಡಲಿ?'
     );
     passed += 1;
   }
@@ -1088,7 +1089,8 @@ async function runTests() {
     assert.equal(unmatched.matched, false);
     const fallback = buildGeneralFallbackResponse('Can you play classical bhajans from my radio', 'en');
     assert.ok(!/I heard your name as/i.test(fallback));
-    assert.match(fallback, /open websites|search for nearby|prepare a WhatsApp message/i);
+    assert.ok(!/not able to perform that exact request directly/i.test(fallback));
+    assert.match(fallback, /YouTube or Spotify/i);
     passed += 1;
   }
 
@@ -4074,7 +4076,13 @@ async function runTests() {
       assert.equal(parsed.matched, true, `Expected match for: ${c.text}`);
       assert.equal(parsed.task?.semanticIntent, 'SET_ALARM', `Expected SET_ALARM for: ${c.text}`);
       assert.equal(parsed.task?.action, 'set_alarm');
-      assert.equal(parsed.task?.executionStatus, 'unavailable_on_web');
+      const expectedStatus =
+        c.expectedTime && c.expectedDate ? 'unavailable_on_web' : 'needs_info';
+      assert.equal(
+        parsed.task?.executionStatus,
+        expectedStatus,
+        `Status mismatch for: ${c.text}`
+      );
       assert.notEqual(parsed.task?.intent, 'messaging');
       assert.notEqual(parsed.task?.intent, 'application_task');
       assert.equal(parsed.task?.alarmDraft?.time, c.expectedTime, `Time mismatch for: ${c.text}`);
@@ -4242,7 +4250,1380 @@ async function runTests() {
     passed += 1;
   }
 
-  console.log(`SAHAAYA TEST SUITE PASSED: ${passed}/134 scenarios verified.`);
+  // Test 135: WhatsApp natural commands, prefilled link, and honest non-sent guarantee
+  {
+    const desktopCaps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const prep = parseNaturalCommand('Prepare a WhatsApp message for my brother.', 'en');
+    assert.equal(prep.matched, true);
+    assert.equal(prep.task?.application, 'WhatsApp');
+    assert.equal(prep.task?.target, 'my brother');
+    assert.equal(prep.task?.executionStatus, 'needs_info');
+
+    const full1 = parseNaturalCommand(
+      'Send my brother a message saying I will reach in 10 minutes.',
+      'en'
+    );
+    assert.equal(full1.matched, true);
+    assert.match(full1.task?.application || '', /WhatsApp/i);
+    assert.match(full1.task?.target || '', /brother/i);
+    assert.match(full1.task?.messageContent || '', /reach in 10 minutes/i);
+    assert.equal(full1.task?.executionStatus, 'awaiting_confirmation');
+
+    const full2 = parseNaturalCommand('Tell my mother I will call her later.', 'en');
+    assert.equal(full2.matched, true);
+    assert.equal(full2.task?.application, 'WhatsApp');
+    assert.match(full2.task?.target || '', /mother/i);
+    assert.match(full2.task?.messageContent || '', /call her later/i);
+    assert.equal(full2.task?.executionStatus, 'awaiting_confirmation');
+
+    const prepped = prepareTaskForPlatform(full1.task!, desktopCaps, 'en', 'real_browser');
+    assert.ok((prepped.task.externalUrl || '').startsWith('https://wa.me/?text='));
+
+    const openedUrls: string[] = [];
+    const exec = await executeConfirmedTask(prepped.task, desktopCaps, 'en', {
+      openExternalUrl: (u) => {
+        openedUrls.push(u);
+        return true;
+      },
+      getCurrentPosition: async () => ({ error: 'unavailable' }),
+    });
+    assert.equal(exec.task.executionStatus, 'opened_externally');
+    assert.ok(openedUrls[0]?.includes('wa.me/?text='));
+    assert.match(exec.replyText, /has not sent this message/i);
+
+    const openWa = parseNaturalCommand('Open WhatsApp.', 'en');
+    assert.equal(openWa.matched, true);
+    assert.equal(openWa.task?.application, 'WhatsApp');
+    assert.equal(openWa.task?.intent, 'app_launch');
+    const waWebPrep = prepareTaskForPlatform(openWa.task!, desktopCaps, 'en', 'real_browser');
+    assert.equal(waWebPrep.task.externalUrl, 'https://web.whatsapp.com');
+    passed += 1;
+  }
+
+  // Test 136: YouTube open, AI explanation, Surya Namaskara, and chicken curry tutorial
+  {
+    const desktopCaps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const cases = [
+      { input: 'Find a video explaining artificial intelligence.', expectTopic: /artificial intelligence/i },
+      { input: 'Play Surya Namaskara videos.', expectTopic: /Surya Namaskara/i },
+      { input: 'Find a tutorial for making chicken curry.', expectTopic: /chicken curry/i },
+    ];
+    for (const c of cases) {
+      const parsed = parseNaturalCommand(c.input, 'en');
+      assert.equal(parsed.matched, true, `Expected YouTube match for "${c.input}"`);
+      assert.equal(parsed.task?.application, 'YouTube');
+      assert.match(parsed.task?.searchQuery || parsed.task?.target || '', c.expectTopic);
+      const prepped = prepareTaskForPlatform(parsed.task!, desktopCaps, 'en', 'real_browser');
+      const opened: string[] = [];
+      const exec = await executeConfirmedTask(prepped.task, desktopCaps, 'en', {
+        openExternalUrl: (u) => {
+          opened.push(u);
+          return true;
+        },
+        getCurrentPosition: async () => ({ error: 'unavailable' }),
+      });
+      assert.equal(exec.task.executionStatus, 'opened_externally');
+      assert.ok(opened[0]?.startsWith('https://www.youtube.com/results?search_query='));
+      assert.match(exec.replyText, /YouTube/i);
+    }
+    passed += 1;
+  }
+
+  // Test 137: Google Search, Python tutorials, engineering scholarships, GSoC, Chrome
+  {
+    const desktopCaps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const searchCases = [
+      { input: 'Search Google for AI internships.', expectQuery: /AI internships/i },
+      { input: 'Find the best Python tutorials.', expectQuery: /best Python tutorials/i },
+      { input: 'Search for scholarships for engineering students.', expectQuery: /scholarships for engineering students/i },
+      { input: 'Find information about GSoC.', expectQuery: /GSoC/i },
+    ];
+    for (const sc of searchCases) {
+      const parsed = parseNaturalCommand(sc.input, 'en');
+      assert.equal(parsed.matched, true, `Expected Google Search match for "${sc.input}"`);
+      assert.equal(parsed.task?.application, 'Google Search');
+      assert.equal(parsed.task?.executionStatus, 'awaiting_confirmation');
+      assert.match(parsed.task?.searchQuery || '', sc.expectQuery);
+      const prepped = prepareTaskForPlatform(parsed.task!, desktopCaps, 'en', 'real_browser');
+      const opened: string[] = [];
+      const exec = await executeConfirmedTask(prepped.task, desktopCaps, 'en', {
+        openExternalUrl: (u) => {
+          opened.push(u);
+          return true;
+        },
+        getCurrentPosition: async () => ({ error: 'unavailable' }),
+      });
+      assert.equal(exec.task.executionStatus, 'opened_externally');
+      assert.ok(opened[0]?.startsWith('https://www.google.com/search?q='));
+    }
+
+    const chromeOpen = parseNaturalCommand('Open Chrome.', 'en');
+    assert.equal(chromeOpen.matched, true);
+    assert.equal(chromeOpen.task?.application, 'Chrome');
+    const chromePrep = prepareTaskForPlatform(chromeOpen.task!, desktopCaps, 'en', 'real_browser');
+    assert.equal(chromePrep.task.externalUrl, 'https://www.google.com');
+    passed += 1;
+  }
+
+  // Test 138: Maps nearby & place search with real geolocation permission gating
+  {
+    const desktopCaps = detectPlatformCapabilities({
+      userAgent: 'Chrome/126.0',
+      platform: 'Win32',
+      hasGeolocation: true,
+    });
+    for (const q of ['Search for hospitals near me.', 'Nearby pharmacies.', 'ATMs near me.']) {
+      const parsed = parseNaturalCommand(q, 'en');
+      assert.equal(parsed.matched, true);
+      assert.equal(parsed.task?.application, 'Google Maps');
+      const prepped = prepareTaskForPlatform(parsed.task!, desktopCaps, 'en', 'real_browser');
+      assert.equal(prepped.task.requiresLocation, true);
+
+      const deniedExec = await executeConfirmedTask(prepped.task, desktopCaps, 'en', {
+        openExternalUrl: () => true,
+        getCurrentPosition: async () => ({ error: 'denied' }),
+      });
+      assert.equal(deniedExec.task.executionStatus, 'requires_permission');
+      assert.match(deniedExec.replyText, /city or area/i);
+
+      const opened: string[] = [];
+      const grantedExec = await executeConfirmedTask(prepped.task, desktopCaps, 'en', {
+        openExternalUrl: (u) => {
+          opened.push(u);
+          return true;
+        },
+        getCurrentPosition: async () => ({ latitude: 12.9716, longitude: 77.5946 }),
+      });
+      assert.equal(grantedExec.task.executionStatus, 'opened_externally');
+      assert.ok(opened[0]?.includes('google.com/maps/search'));
+      assert.ok(decodeURIComponent(opened[0] || '').includes('12.97160,77.59460'));
+    }
+
+    const specificPlace = parseNaturalCommand('Find Apollo Hospital in Mysuru.', 'en');
+    const specificPrep = prepareTaskForPlatform(specificPlace.task!, desktopCaps, 'en', 'real_browser');
+    assert.equal(specificPrep.task.requiresLocation, false);
+    passed += 1;
+  }
+
+  // Test 139: Alarm -> Calendar reminder conversion (EN/HI/KN) on user confirmation & clean decline
+  {
+    const alarmInputs = [
+      { text: 'Set an alarm for tomorrow at 5 AM.', lang: 'en' as const, confirm: 'Yes, add a reminder' },
+      { text: 'Wake me up at 6 tomorrow morning.', lang: 'en' as const, confirm: 'Yes' },
+      { text: 'कल सुबह पांच बजे अलार्म लगाओ', lang: 'hi' as const, confirm: 'हाँ' },
+      { text: 'ನಾಳೆ ಬೆಳಗ್ಗೆ ಐದು ಗಂಟೆಗೆ ಅಲಾರಾಂ ಇಡಿ', lang: 'kn' as const, confirm: 'ಹೌದು' },
+    ];
+    for (const item of alarmInputs) {
+      const alarmCmd = parseNaturalCommand(item.text, item.lang);
+      assert.equal(alarmCmd.matched, true, `Expected alarm match for "${item.text}"`);
+      assert.equal(alarmCmd.task?.action, 'set_alarm');
+      assert.equal(alarmCmd.task?.executionStatus, 'unavailable_on_web');
+      assert.ok(alarmCmd.task?.alarmDraft?.time);
+
+      const confirmTurn = resolveTaskContextTurn(
+        item.confirm,
+        alarmCmd.task!,
+        null,
+        null,
+        'real_browser',
+        item.lang,
+        'general'
+      );
+      assert.equal(confirmTurn.outcome, 'advanced_needs_info');
+      if (confirmTurn.outcome === 'advanced_needs_info') {
+        assert.equal(confirmTurn.task.application, 'Calendar');
+        assert.equal(confirmTurn.task.action, 'add_calendar_event');
+        assert.equal(confirmTurn.task.executionStatus, 'ready');
+        assert.equal(confirmTurn.executeImmediately, true);
+        assert.match(confirmTurn.task.calendarDraft?.title || '', /Not a native phone alarm/i);
+      }
+    }
+
+    const alarmDeclineCmd = parseNaturalCommand('Set an alarm for tomorrow at 5 AM.', 'en');
+    const declineTurn = resolveTaskContextTurn(
+      'No, thanks',
+      alarmDeclineCmd.task!,
+      null,
+      null,
+      'real_browser',
+      'en',
+      'general'
+    );
+    assert.equal(declineTurn.outcome, 'cancelled_pending');
+    passed += 1;
+  }
+
+  // Test 140: Calendar reminders, today/tomorrow/date retrieval, and delete confirmation gate
+  {
+    const store = new Map<string, string>();
+    const prevLocalStorage = (globalThis as { localStorage?: Storage }).localStorage;
+    (globalThis as { localStorage?: Storage }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      key: (idx: number) => Array.from(store.keys())[idx] ?? null,
+      get length() {
+        return store.size;
+      },
+    } as Storage;
+
+    try {
+      const caps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+      const remindCmd = parseNaturalCommand(
+        'Remind me tomorrow to complete my assignment.',
+        'en'
+      );
+      assert.equal(remindCmd.matched, true);
+      assert.equal(remindCmd.task?.application, 'Calendar');
+      assert.equal(remindCmd.task?.action, 'add_calendar_event');
+      assert.equal(remindCmd.task?.executionStatus, 'ready');
+      assert.match(remindCmd.task?.calendarDraft?.title || '', /complete my assignment/i);
+
+      const added = await runDemoExecution(remindCmd.task!, 'interactive_demo', caps, 'en');
+      assert.equal(added.session.appId, 'calendar');
+      assert.equal(added.session.payload.calendarState?.events.length, 1);
+
+      const whatTomorrow = parseNaturalCommand('What do I have tomorrow?', 'en');
+      assert.equal(whatTomorrow.matched, true);
+      assert.equal(whatTomorrow.task?.action, 'show_calendar_events');
+      assert.ok(whatTomorrow.task?.calendarDraft?.date);
+      const tomorrowExec = await runDemoExecution(
+        whatTomorrow.task!,
+        'interactive_demo',
+        caps,
+        'en'
+      );
+      assert.match(tomorrowExec.replyText, /complete my assignment/i);
+
+      const showToday = parseNaturalCommand("Show today's events.", 'en');
+      assert.equal(showToday.matched, true);
+      assert.equal(showToday.task?.action, 'show_calendar_events');
+      const todayExec = await runDemoExecution(showToday.task!, 'interactive_demo', caps, 'en');
+      assert.match(todayExec.replyText, /no events scheduled/i);
+
+      const schedMeeting = parseNaturalCommand('Schedule a meeting at 4 PM.', 'en');
+      assert.equal(schedMeeting.matched, true);
+      assert.equal(schedMeeting.task?.executionStatus, 'needs_info');
+      assert.ok(schedMeeting.task?.missingParameters.includes('date'));
+
+      // Delete requires confirmation first
+      const delCmd = parseNaturalCommand('Delete my assignment reminder.', 'en');
+      assert.equal(delCmd.matched, true);
+      assert.equal(delCmd.task?.action, 'delete_calendar_event');
+      assert.equal(delCmd.task?.confirmationRequired, true);
+      assert.equal(delCmd.task?.executionStatus, 'awaiting_confirmation');
+
+      const delCancel = resolveTaskContextTurn(
+        'No',
+        delCmd.task!,
+        null,
+        null,
+        'interactive_demo',
+        'en'
+      );
+      assert.equal(delCancel.outcome, 'cancelled_pending');
+
+      const delConfirm = resolveTaskContextTurn(
+        'Yes',
+        delCmd.task!,
+        null,
+        null,
+        'interactive_demo',
+        'en'
+      );
+      assert.equal(delConfirm.outcome, 'execute_pending');
+    } finally {
+      if (prevLocalStorage === undefined) {
+        delete (globalThis as { localStorage?: Storage }).localStorage;
+      } else {
+        (globalThis as { localStorage?: Storage }).localStorage = prevLocalStorage;
+      }
+    }
+    passed += 1;
+  }
+
+  // Test 141: Universal App Discovery — Spotify open & song ask, Calculator open, native Camera
+  {
+    const desktopCaps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const openSp = parseNaturalCommand('Open Spotify.', 'en');
+    assert.equal(openSp.task?.application, 'Spotify');
+    const openSpPrep = prepareTaskForPlatform(openSp.task!, desktopCaps, 'en', 'real_browser');
+    assert.equal(openSpPrep.task.externalUrl, 'https://open.spotify.com');
+
+    const findSong = parseNaturalCommand('Find a song on Spotify.', 'en');
+    assert.equal(findSong.matched, true);
+    assert.equal(findSong.task?.application, 'Spotify');
+    assert.equal(findSong.task?.executionStatus, 'needs_info');
+
+    const songReply = resolveTaskContextTurn(
+      'Kesariya',
+      findSong.task!,
+      null,
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(songReply.outcome, 'advanced_needs_info');
+    if (songReply.outcome === 'advanced_needs_info') {
+      assert.equal(songReply.task.searchQuery, 'Kesariya');
+      assert.equal(songReply.task.externalUrl, 'https://open.spotify.com/search/Kesariya');
+    }
+
+    const openCalc = parseNaturalCommand('Open Calculator.', 'en');
+    assert.equal(openCalc.task?.application, 'Calculator');
+    assert.equal(openCalc.task?.executionStatus, 'ready');
+
+    const openCam = parseNaturalCommand('Open Camera.', 'en');
+    assert.equal(openCam.task?.application, 'Camera');
+    assert.equal(openCam.task?.executionStatus, 'unavailable_on_web');
+    passed += 1;
+  }
+
+  // Test 142: Pending WhatsApp task replacement with zero slot leakage across YouTube/Alarm/Calendar
+  {
+    const waPending = parseNaturalCommand(
+      'Send my brother a message saying See you soon.',
+      'en'
+    ).task!;
+    assert.equal(waPending.executionStatus, 'awaiting_confirmation');
+
+    const switchInputs = [
+      'Find a video explaining artificial intelligence.',
+      'Set an alarm for tomorrow at 5 AM.',
+      'What do I have tomorrow?',
+      'Search Google for AI internships.',
+    ];
+    for (const nextUtterance of switchInputs) {
+      const turn = resolveTaskContextTurn(
+        nextUtterance,
+        waPending,
+        createDemoSessionForTask(waPending, 'real_browser', 'en'),
+        null,
+        'real_browser',
+        'en',
+        'general'
+      );
+      assert.equal(turn.outcome, 'pass_to_new_command', `Expected switch on "${nextUtterance}"`);
+      const nextParsed = parseNaturalCommand(nextUtterance, 'en');
+      assert.notEqual(nextParsed.task?.application, 'WhatsApp');
+      assert.equal(nextParsed.task?.messageContent, null);
+    }
+    passed += 1;
+  }
+
+  // Test 143: Concise spoken responses without filler
+  {
+    const caps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const googleTask = prepareTaskForPlatform(
+      parseNaturalCommand('Search Google for AI internships.', 'en').task!,
+      caps,
+      'en',
+      'real_browser'
+    ).task;
+    const googleExec = await executeConfirmedTask(googleTask, caps, 'en', {
+      openExternalUrl: () => true,
+      getCurrentPosition: async () => ({ error: 'unavailable' }),
+    });
+    assert.equal(googleExec.replyText, 'Searching Google for "AI internships".');
+
+    const alarmCmd = parseNaturalCommand('Set an alarm for tomorrow at 5 AM.', 'en');
+    assert.ok(alarmCmd.replyText.length <= 140);
+    assert.match(alarmCmd.replyText, /alarm/i);
+    assert.match(alarmCmd.replyText, /reminder/i);
+    passed += 1;
+  }
+
+  // Test 144 (BUG 1): Natural WhatsApp message body sentences fill messageContent instead of switching to unknown/unrelated task
+  {
+    const initial = parseNaturalCommand('Can you send a message to my brother?', 'en');
+    assert.equal(initial.matched, true);
+    assert.equal(initial.task?.intent, 'messaging');
+    assert.equal(initial.task?.application, 'Messages / WhatsApp');
+    assert.equal(initial.task?.target, 'my brother');
+    assert.equal(initial.task?.executionStatus, 'needs_info');
+    assert.deepEqual(initial.task?.missingParameters, ['messageContent']);
+
+    const naturalReplies = [
+      'Can you get me a packet of chips?',
+      'I will reach home by 7.',
+      'Please buy some milk.',
+    ];
+    for (const body of naturalReplies) {
+      const turn = resolveTaskContextTurn(
+        body,
+        initial.task!,
+        createDemoSessionForTask(initial.task!, 'real_browser', 'en'),
+        null,
+        'real_browser',
+        'en',
+        'general'
+      );
+      assert.equal(turn.outcome, 'advanced_needs_info', `Expected slot fill for "${body}"`);
+      if (turn.outcome === 'advanced_needs_info') {
+        assert.equal(turn.task.intent, 'messaging');
+        assert.equal(turn.task.application, 'Messages / WhatsApp');
+        assert.equal(turn.task.target, 'my brother');
+        assert.equal(turn.task.messageContent, body);
+        assert.equal(turn.task.executionStatus, 'awaiting_confirmation');
+        assert.deepEqual(turn.task.missingParameters, []);
+      }
+    }
+    passed += 1;
+  }
+
+  // Test 145 (BUG 1 switch): Explicit new app/tool commands still switch cleanly out of WhatsApp needs_info
+  {
+    const waAsk = parseNaturalCommand('Can you send a message to my brother?', 'en').task!;
+    assert.equal(waAsk.executionStatus, 'needs_info');
+
+    for (const switchCmd of ['Open YouTube.', 'Set an alarm for tomorrow at 5 AM.', 'Open Calculator.']) {
+      const turn = resolveTaskContextTurn(
+        switchCmd,
+        waAsk,
+        null,
+        null,
+        'real_browser',
+        'en',
+        'general'
+      );
+      assert.equal(turn.outcome, 'pass_to_new_command', `Expected switch for "${switchCmd}"`);
+      if (turn.outcome === 'pass_to_new_command') {
+        assert.equal(turn.abandonedPrevious, true);
+      }
+      const nextParsed = parseNaturalCommand(switchCmd, 'en');
+      assert.notEqual(nextParsed.task?.application, 'WhatsApp');
+      assert.equal(nextParsed.task?.target !== 'my brother', true);
+    }
+    passed += 1;
+  }
+
+  // Test 146 (BUG 2): Nearby restaurant search -> permission fallback -> clean refinement & Indian place STT normalization
+  {
+    const caps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const nearbyParsed = parseNaturalCommand('Can you search restaurants near me?', 'en');
+    assert.equal(nearbyParsed.matched, true);
+    assert.equal(nearbyParsed.task?.application, 'Google Maps');
+    assert.equal(nearbyParsed.task?.locationContext?.businessOrCategory, 'restaurants');
+    assert.equal(nearbyParsed.task?.locationContext?.location, null);
+
+    // Simulate browser location permission denied -> requires_permission
+    const permDeniedTask = {
+      ...prepareTaskForPlatform(nearbyParsed.task!, caps, 'en', 'real_browser').task,
+      executionStatus: 'requires_permission' as const,
+      requiresLocation: true,
+    };
+
+    // Full business + place replacement (must NOT become "restaurants in Subway near ...")
+    const subwayTurn = resolveTaskContextTurn(
+      'Subway near Hampankatta, Mangalore.',
+      permDeniedTask,
+      createDemoSessionForTask(permDeniedTask, 'real_browser', 'en'),
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(subwayTurn.outcome, 'advanced_needs_info');
+    if (subwayTurn.outcome === 'advanced_needs_info') {
+      assert.equal(subwayTurn.task.target, 'Subway near Hampankatta, Mangalore');
+      assert.equal(subwayTurn.task.searchQuery, 'Subway near Hampankatta, Mangalore');
+      assert.equal(subwayTurn.task.locationContext?.businessOrCategory, 'Subway');
+      assert.equal(subwayTurn.task.locationContext?.location, 'Hampankatta, Mangalore');
+      assert.equal(subwayTurn.task.executionStatus, 'awaiting_confirmation');
+
+      // Follow-up refinements on active refined Maps task
+      const kadriRefined = parseMapsRefinement('Actually, near Kadri.', subwayTurn.task, 'en');
+      assert.equal(kadriRefined.matched, true);
+      assert.equal(kadriRefined.task.locationContext?.businessOrCategory, 'Subway');
+      assert.equal(kadriRefined.task.locationContext?.location, 'Kadri');
+      assert.equal(kadriRefined.task.target, 'Subway near Kadri');
+
+      const categorySwitch = parseMapsRefinement('Show restaurants instead.', kadriRefined.task, 'en');
+      assert.equal(categorySwitch.matched, true);
+      assert.equal(categorySwitch.task.locationContext?.businessOrCategory, 'restaurants');
+      assert.equal(categorySwitch.task.locationContext?.location, 'Kadri');
+      assert.equal(categorySwitch.task.target, 'restaurants near Kadri');
+
+      const specificBiz = parseMapsRefinement('Search for Subway specifically.', categorySwitch.task, 'en');
+      assert.equal(specificBiz.matched, true);
+      assert.equal(specificBiz.task.locationContext?.businessOrCategory, 'Subway');
+      assert.equal(specificBiz.task.target, 'Subway near Kadri');
+
+      const cityUpdate = parseMapsRefinement('In Mangalore.', specificBiz.task, 'en');
+      assert.equal(cityUpdate.matched, true);
+      assert.equal(cityUpdate.task.locationContext?.location, 'Mangalore');
+      assert.equal(cityUpdate.task.target, 'Subway in Mangalore');
+
+      const searchThere = parseMapsRefinement('Search there.', cityUpdate.task, 'en');
+      assert.equal(searchThere.matched, true);
+      assert.equal(searchThere.shouldExecuteNow, true);
+    }
+
+    // Common Indian place STT errors normalized cleanly for Maps queries
+    const sttTurn = parseMapsRefinement('Subway near hamper for a, Mangalore.', permDeniedTask, 'en');
+    assert.equal(sttTurn.matched, true);
+    assert.equal(sttTurn.task.locationContext?.location, 'Hampankatta, Mangalore');
+    assert.equal(sttTurn.task.target, 'Subway near Hampankatta, Mangalore');
+
+    const kadriStt = parseMapsRefinement('Somewhere near kaderi, Mangalore.', permDeniedTask, 'en');
+    assert.equal(kadriStt.matched, true);
+    assert.equal(kadriStt.task.locationContext?.businessOrCategory, 'restaurants');
+    assert.equal(kadriStt.task.locationContext?.location, 'Kadri, Mangalore');
+    assert.equal(kadriStt.task.target, 'restaurants near Kadri, Mangalore');
+    passed += 1;
+  }
+
+  // Test 147 (BUG 3): Incomplete alarm slot-filling & morning bare-hour extraction
+  {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowIso = formatIsoDate(tomorrow);
+
+    // Explicit hour + period word ("at 6 tomorrow morning") must parse 06:00, not 09:00
+    const sixMorning = parseNaturalCommand('Wake me up at 6 tomorrow morning.', 'en');
+    assert.equal(sixMorning.task?.action, 'set_alarm');
+    assert.equal(sixMorning.task?.alarmDraft?.time, '06:00');
+    assert.equal(sixMorning.task?.alarmDraft?.date, tomorrowIso);
+    assert.equal(sixMorning.task?.executionStatus, 'unavailable_on_web');
+
+    // Incomplete alarm -> ask time -> ask today/tomorrow -> complete unavailable_on_web with reminder offer
+    const incomplete = parseNaturalCommand('Can you set an alarm at...', 'en');
+    assert.equal(incomplete.matched, true);
+    assert.equal(incomplete.task?.action, 'set_alarm');
+    assert.equal(incomplete.task?.executionStatus, 'needs_info');
+    assert.deepEqual(incomplete.task?.missingParameters, ['time', 'date']);
+    assert.match(incomplete.replyText, /what time/i);
+
+    const timeTurn = resolveTaskContextTurn('5 AM', incomplete.task!, null, null, 'real_browser', 'en');
+    assert.equal(timeTurn.outcome, 'advanced_needs_info');
+    if (timeTurn.outcome === 'advanced_needs_info') {
+      assert.equal(timeTurn.task.executionStatus, 'needs_info');
+      assert.equal(timeTurn.task.alarmDraft?.time, '05:00');
+      assert.deepEqual(timeTurn.task.missingParameters, ['date']);
+      assert.match(timeTurn.replyText, /today or tomorrow/i);
+
+      const dateTurn = resolveTaskContextTurn('Tomorrow', timeTurn.task, null, null, 'real_browser', 'en');
+      assert.equal(dateTurn.outcome, 'advanced_needs_info');
+      if (dateTurn.outcome === 'advanced_needs_info') {
+        assert.equal(dateTurn.task.executionStatus, 'unavailable_on_web');
+        assert.equal(dateTurn.task.alarmDraft?.time, '05:00');
+        assert.equal(dateTurn.task.alarmDraft?.date, tomorrowIso);
+        assert.match(dateTurn.replyText, /calendar reminder/i);
+      }
+    }
+    passed += 1;
+  }
+
+  // Test 148 (BUG 3 + BUG 4): Context-aware generic continuation preserves alarm draft into Calendar reminder
+  {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowIso = formatIsoDate(tomorrow);
+
+    const startAlarm = parseNaturalCommand('Set an alarm.', 'en').task!;
+    assert.equal(startAlarm.executionStatus, 'needs_info');
+    const step1 = resolveTaskContextTurn('5 AM', startAlarm, null, null, 'interactive_demo', 'en');
+    assert.equal(step1.outcome, 'advanced_needs_info');
+    const step2 = resolveTaskContextTurn(
+      'Tomorrow',
+      (step1 as Extract<typeof step1, { outcome: 'advanced_needs_info' }>).task,
+      null,
+      null,
+      'interactive_demo',
+      'en'
+    );
+    assert.equal(step2.outcome, 'advanced_needs_info');
+    const readyAlarmTask = (step2 as Extract<typeof step2, { outcome: 'advanced_needs_info' }>).task;
+    assert.equal(readyAlarmTask.executionStatus, 'unavailable_on_web');
+
+    const contTurn = resolveTaskContextTurn(
+      "Let's go ahead with the browser-supported task.",
+      readyAlarmTask,
+      null,
+      null,
+      'interactive_demo',
+      'en'
+    );
+    assert.equal(contTurn.outcome, 'generic_continuation');
+    if (contTurn.outcome === 'generic_continuation') {
+      assert.equal(
+        contTurn.replyText,
+        'Sure. Would you like me to create a calendar reminder instead?'
+      );
+    }
+
+    const yesTurn = resolveTaskContextTurn(
+      'Yes',
+      readyAlarmTask,
+      null,
+      null,
+      'interactive_demo',
+      'en'
+    );
+    assert.equal(yesTurn.outcome, 'advanced_needs_info');
+    if (yesTurn.outcome === 'advanced_needs_info') {
+      assert.equal(yesTurn.executeImmediately, true);
+      assert.equal(yesTurn.task.application, 'Calendar');
+      assert.equal(yesTurn.task.action, 'add_calendar_event');
+      assert.equal(yesTurn.task.calendarDraft?.time, '05:00');
+      assert.equal(yesTurn.task.calendarDraft?.date, tomorrowIso);
+    }
+    passed += 1;
+  }
+
+  // Test 149 (BUG 4): Context-aware follow-up handling ("Actually, change it.", "Try that instead.", "Open it.")
+  {
+    // Alarm edit follow-up
+    const alarmTask = parseNaturalCommand('Set an alarm for tomorrow at 5 AM.', 'en').task!;
+    const alarmEdit = resolveTaskContextTurn(
+      'Actually, change it.',
+      alarmTask,
+      null,
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(alarmEdit.outcome, 'advanced_needs_info');
+    if (alarmEdit.outcome === 'advanced_needs_info') {
+      assert.equal(alarmEdit.executeImmediately, false);
+      assert.equal(alarmEdit.task.action, 'set_alarm');
+      assert.equal(alarmEdit.task.executionStatus, 'needs_info');
+      assert.deepEqual(alarmEdit.task.missingParameters, ['time', 'date']);
+    }
+
+    // Pending WhatsApp edit follow-up
+    const waTask = parseNaturalCommand('Send a WhatsApp message to my brother saying Hello.', 'en').task!;
+    const waEdit = evaluatePendingTaskTurn('Actually, change it.', waTask, null, 'real_browser', 'en');
+    assert.equal(waEdit.handled, true);
+    if (waEdit.handled) {
+      assert.equal(waEdit.action, 'edit');
+      assert.equal(waEdit.task.executionStatus, 'needs_info');
+      assert.equal(waEdit.task.messageContent, null);
+    }
+
+    // Camera unavailable_on_web follow-up does not claim camera control
+    const camTask = parseNaturalCommand('Open Camera.', 'en').task!;
+    const camCont = resolveTaskContextTurn(
+      'Try that instead.',
+      camTask,
+      null,
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(camCont.outcome, 'generic_continuation');
+    if (camCont.outcome === 'generic_continuation') {
+      assert.doesNotMatch(camCont.replyText, /opened camera/i);
+    }
+
+    // Open it on YouTube lastContext
+    const ytTask = parseNaturalCommand('Open a YouTube video for chicken curry recipe.', 'en').task!;
+    const ytSession = createDemoSessionForTask(ytTask, 'interactive_demo', 'en')!;
+    const openIt = resolveTaskContextTurn(
+      'Open it.',
+      null,
+      null,
+      { task: ytTask, session: ytSession, selectedIndex: 0 },
+      'interactive_demo',
+      'en'
+    );
+    assert.equal(openIt.outcome, 'contextual_follow_up');
+    if (openIt.outcome === 'contextual_follow_up') {
+      assert.equal(openIt.result.action, 'select_item');
+    }
+    passed += 1;
+  }
+
+  // Test 150 (BUG 6 cross-task replacement): Pending WhatsApp -> Kannada alarm & Alarm -> YouTube/Maps/Calendar without slot leakage
+  {
+    const waPending = parseNaturalCommand(
+      'Send a WhatsApp message to my brother saying Bring chips',
+      'en'
+    ).task!;
+    const knAlarmText = 'ನೀವು ನನಗೆ ನಾಳೆ 5:00 ಗಂಟೆಗೆ ಅಲರಾಂ ಇಡಿರಿ';
+    const turnToAlarm = resolveTaskContextTurn(
+      knAlarmText,
+      waPending,
+      createDemoSessionForTask(waPending, 'interactive_demo', 'en'),
+      null,
+      'interactive_demo',
+      'kn'
+    );
+    assert.equal(turnToAlarm.outcome, 'pass_to_new_command');
+    const knAlarm = parseNaturalCommand(knAlarmText, 'kn').task!;
+    assert.equal(knAlarm.action, 'set_alarm');
+    assert.notEqual(knAlarm.target, 'my brother');
+    assert.equal(knAlarm.recipient ?? null, null);
+    assert.equal(knAlarm.messageContent, null);
+
+    // Pending alarm replaced cleanly by YouTube, Maps, Calendar
+    for (const nextCmd of [
+      'Can you open a YouTube video that shows the recipe of how to prepare a Chicken curry?',
+      'Search hospitals near Hampankatta, Mangalore.',
+      'What do I have tomorrow?',
+    ]) {
+      const switchTurn = resolveTaskContextTurn(
+        nextCmd,
+        knAlarm,
+        null,
+        null,
+        'interactive_demo',
+        'en'
+      );
+      assert.equal(switchTurn.outcome, 'pass_to_new_command', `Expected alarm replacement for "${nextCmd}"`);
+      const nextTask = parseNaturalCommand(nextCmd, 'en').task!;
+      assert.notEqual(nextTask.action, 'set_alarm');
+      assert.equal(nextTask.alarmDraft, undefined);
+    }
+    passed += 1;
+  }
+
+  // Test 151 (HI/KN multilingual regression): Hindi & Kannada alarm slot filling, WhatsApp body, YouTube & Calculator
+  {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowIso = formatIsoDate(tomorrow);
+
+    // Hindi alarm slot filling -> Calendar reminder
+    const hiAlarm = parseNaturalCommand('अलार्म लगाओ', 'hi').task!;
+    assert.equal(hiAlarm.executionStatus, 'needs_info');
+    const hiTime = resolveTaskContextTurn('5 बजे', hiAlarm, null, null, 'interactive_demo', 'hi');
+    assert.equal(hiTime.outcome, 'advanced_needs_info');
+    const hiDate = resolveTaskContextTurn(
+      'कल',
+      (hiTime as Extract<typeof hiTime, { outcome: 'advanced_needs_info' }>).task,
+      null,
+      null,
+      'interactive_demo',
+      'hi'
+    );
+    assert.equal(hiDate.outcome, 'advanced_needs_info');
+    const hiReadyAlarm = (hiDate as Extract<typeof hiDate, { outcome: 'advanced_needs_info' }>).task;
+    assert.equal(hiReadyAlarm.executionStatus, 'unavailable_on_web');
+    const hiYes = resolveTaskContextTurn('हाँ', hiReadyAlarm, null, null, 'interactive_demo', 'hi');
+    assert.equal(hiYes.outcome, 'advanced_needs_info');
+    if (hiYes.outcome === 'advanced_needs_info') {
+      assert.equal(hiYes.task.application, 'Calendar');
+      assert.equal(hiYes.task.calendarDraft?.date, tomorrowIso);
+      assert.equal(hiYes.task.calendarDraft?.time, '05:00');
+    }
+
+    // Hindi WhatsApp recipient -> natural question message body
+    const hiWa = parseNaturalCommand('राहुल को व्हाट्सएप संदेश भेजो', 'hi').task!;
+    assert.equal(hiWa.intent, 'messaging');
+    assert.equal(hiWa.executionStatus, 'needs_info');
+    const hiBody = resolveTaskContextTurn(
+      'क्या आप एक पैकेट चिप्स ला सकते हैं?',
+      hiWa,
+      null,
+      null,
+      'real_browser',
+      'hi'
+    );
+    assert.equal(hiBody.outcome, 'advanced_needs_info');
+    if (hiBody.outcome === 'advanced_needs_info') {
+      assert.equal(hiBody.task.application, 'WhatsApp');
+      assert.equal(hiBody.task.messageContent, 'क्या आप एक पैकेट चिप्स ला सकते हैं?');
+      assert.equal(hiBody.task.executionStatus, 'awaiting_confirmation');
+    }
+
+    // Kannada Calculator remains intact
+    const knCalc = parseNaturalCommand('450 ಭಾಗಿಸು 5.', 'kn').task!;
+    assert.equal(knCalc.application, 'Calculator');
+    assert.equal(knCalc.mathResult, '90');
+    assert.equal(knCalc.executionStatus, 'ready');
+    passed += 1;
+  }
+
+  // Test 152 (BUG 5 / Task metadata & DemoSession state isolation across app switches)
+  {
+    const waIncomplete = parseNaturalCommand('Can you send a message to my brother?', 'en').task!;
+    const waSession = createDemoSessionForTask(waIncomplete, 'interactive_demo', 'en')!;
+    assert.equal(waIncomplete.executionStatus, 'needs_info');
+    assert.equal(waSession.status, 'preparing_application');
+    assert.notEqual(waSession.status, 'waiting_for_confirmation');
+    assert.equal(waIncomplete.recipient, 'my brother');
+    assert.deepEqual(waIncomplete.missingParameters, ['messageContent']);
+
+    const mapsTask = parseNaturalCommand('Search Subway near Hampankatta, Mangalore.', 'en').task!;
+    const mapsSession = createDemoSessionForTask(mapsTask, 'interactive_demo', 'en')!;
+    assert.equal(mapsSession.appId, 'maps');
+    assert.equal(mapsSession.payload.whatsAppState, undefined);
+    assert.equal(mapsTask.locationContext?.businessOrCategory, 'Subway');
+    assert.equal(mapsTask.locationContext?.location, 'Hampankatta, Mangalore');
+
+    const ytTask = parseNaturalCommand('Open a YouTube video for chicken curry recipe.', 'en').task!;
+    const ytSession = createDemoSessionForTask(ytTask, 'interactive_demo', 'en')!;
+    assert.equal(ytSession.appId, 'youtube');
+    assert.equal(ytSession.payload.mapsState, undefined);
+    assert.equal(ytSession.payload.whatsAppState, undefined);
+    passed += 1;
+  }
+
+  // Test 153 (Honesty & execution guards across WhatsApp, Alarm, and Maps permission)
+  {
+    const caps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+
+    // WhatsApp never claims message was sent
+    const waTask = prepareTaskForPlatform(
+      parseNaturalCommand('Send a WhatsApp message to Amma saying I am fine.', 'en').task!,
+      caps,
+      'en',
+      'real_browser'
+    ).task;
+    const waExec = await executeConfirmedTask(waTask, caps, 'en', {
+      openExternalUrl: () => true,
+      getCurrentPosition: async () => ({ error: 'unavailable' }),
+    });
+    assert.doesNotMatch(waExec.replyText, /\b(?:message\s+sent|successfully\s+sent)\b/i);
+
+    // Alarm unavailable_on_web never claims native alarm was set
+    const alarmTask = parseNaturalCommand('Set an alarm for tomorrow at 5 AM.', 'en').task!;
+    assert.equal(alarmTask.executionStatus, 'unavailable_on_web');
+    const alarmExec = await executeConfirmedTask(alarmTask, caps, 'en', {
+      openExternalUrl: () => true,
+      getCurrentPosition: async () => ({ error: 'unavailable' }),
+    });
+    assert.equal(alarmExec.task.executionStatus, 'unavailable_on_web');
+    assert.doesNotMatch(alarmExec.replyText, /\balarm\s+(?:is\s+)?set\b/i);
+
+    // Maps without permission / location stays honest and does not claim completed navigation
+    const mapsNearby = prepareTaskForPlatform(
+      parseNaturalCommand('Find restaurants near me.', 'en').task!,
+      caps,
+      'en',
+      'real_browser'
+    ).task;
+    const mapsDenied = await executeConfirmedTask(mapsNearby, caps, 'en', {
+      openExternalUrl: () => true,
+      getCurrentPosition: async () => ({ error: 'denied' }),
+    });
+    assert.equal(mapsDenied.task.executionStatus, 'requires_permission');
+    assert.doesNotMatch(mapsDenied.replyText, /\bopened\s+google\s+maps\b/i);
+    passed += 1;
+  }
+
+  passed += await runConversationalRegressionTests();
+  console.log(`SAHAAYA TEST SUITE PASSED: ${passed}/168 scenarios verified.`);
+}
+
+async function runConversationalRegressionTests(): Promise<number> {
+  let passed = 0;
+
+  // Test 154 (Reg 1): Google recipe prompt & natural mid-conversation search corrections ("No, I mean chicken curry.")
+  {
+    const recipeAsk = parseNaturalCommand('Can you search in Google recipe?', 'en');
+    assert.equal(recipeAsk.matched, true);
+    assert.equal(recipeAsk.task?.application, 'Google Search');
+    assert.equal(recipeAsk.task?.executionStatus, 'needs_info');
+    assert.match(recipeAsk.replyText, /what recipe would you like to find/i);
+
+    const recipeCorrected = resolveTaskContextTurn(
+      'No, I mean chicken curry.',
+      recipeAsk.task!,
+      null,
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(recipeCorrected.outcome, 'advanced_needs_info');
+    if (recipeCorrected.outcome === 'advanced_needs_info') {
+      assert.equal(recipeCorrected.task.application, 'Google Search');
+      assert.equal(recipeCorrected.task.target, 'chicken curry recipes');
+      assert.ok(
+        recipeCorrected.task.externalUrl?.includes('chicken%20curry%20recipes')
+      );
+      assert.equal(recipeCorrected.task.executionStatus, 'awaiting_confirmation');
+    }
+
+    // Correction right after a completed search in lastContext
+    const prevSearch = parseNaturalCommand('Search Google for pasta recipes.', 'en').task!;
+    const prevSession = createDemoSessionForTask(prevSearch, 'real_browser', 'en');
+    const postSearchCorrection = resolveTaskContextTurn(
+      'No, I mean chicken curry.',
+      null,
+      null,
+      { task: prevSearch, session: prevSession, selectedIndex: 0 },
+      'real_browser',
+      'en'
+    );
+    assert.equal(postSearchCorrection.outcome, 'advanced_needs_info');
+    if (postSearchCorrection.outcome === 'advanced_needs_info') {
+      assert.equal(postSearchCorrection.task.application, 'Google Search');
+      assert.equal(postSearchCorrection.task.target, 'chicken curry recipes');
+      assert.equal(postSearchCorrection.executeImmediately, true);
+    }
+    passed += 1;
+  }
+
+  // Test 155 (Reg 2): YouTube conversational topic extraction preserved cleanly
+  {
+    const r = parseNaturalCommand('Can you open a video of chicken curry recipe?', 'en');
+    assert.equal(r.matched, true);
+    assert.equal(r.task?.application, 'YouTube');
+    assert.match(r.task?.target || '', /chicken curry recipe/i);
+    assert.ok(r.task?.externalUrl?.startsWith('https://www.youtube.com/results?search_query='));
+    passed += 1;
+  }
+
+  // Test 156 (Reg 3): Restaurant search with manual location + "<category> there" pronoun reference
+  {
+    const caps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const nearby = parseNaturalCommand('Find restaurants near me.', 'en');
+    assert.equal(nearby.matched, true);
+    assert.equal(nearby.task?.application, 'Google Maps');
+    const prepped = prepareTaskForPlatform(nearby.task!, caps, 'en', 'real_browser').task;
+    assert.equal(prepped.requiresLocation, true);
+
+    const locTurn = resolveTaskContextTurn(
+      'Somewhere near Hampankatta, Mangalore.',
+      prepped,
+      createDemoSessionForTask(prepped, 'real_browser', 'en'),
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(locTurn.outcome, 'advanced_needs_info');
+    if (locTurn.outcome === 'advanced_needs_info') {
+      assert.equal(locTurn.task.target, 'restaurants near Hampankatta, Mangalore');
+      assert.equal(locTurn.task.requiresLocation, false);
+      assert.equal(locTurn.executeImmediately, true);
+
+      // Follow-up using "there" ("What about hospitals there?")
+      const thereTurn = resolveTaskContextTurn(
+        'What about hospitals there?',
+        locTurn.task,
+        locTurn.session,
+        null,
+        'real_browser',
+        'en'
+      );
+      assert.equal(thereTurn.outcome, 'advanced_needs_info');
+      if (thereTurn.outcome === 'advanced_needs_info') {
+        assert.equal(thereTurn.task.target, 'hospitals near Hampankatta, Mangalore');
+        assert.equal(thereTurn.executeImmediately, true);
+      }
+    }
+    passed += 1;
+  }
+
+  // Test 157 (Reg 4): Geolocation permission handling — graceful denial, unavailable, and coordinate-free spoken reply
+  {
+    const supportedCaps = detectPlatformCapabilities({
+      userAgent: 'Chrome/126.0',
+      platform: 'Win32',
+      hasGeolocation: true,
+    });
+    const unsupportedCaps = detectPlatformCapabilities({
+      userAgent: 'Chrome/126.0',
+      platform: 'Win32',
+      hasGeolocation: false,
+    });
+    const nearbyTask = prepareTaskForPlatform(
+      parseNaturalCommand('Find pharmacies near me.', 'en').task!,
+      supportedCaps,
+      'en',
+      'real_browser'
+    ).task;
+
+    // Confirmation prompt explains why location is requested before calling getCurrentPosition
+    const preppedNotice = prepareTaskForPlatform(
+      parseNaturalCommand('Find pharmacies near me.', 'en').task!,
+      supportedCaps,
+      'en',
+      'real_browser'
+    );
+    assert.match(preppedNotice.replyOverride || '', /need your location/i);
+
+    const unavailableExec = await executeConfirmedTask(nearbyTask, unsupportedCaps, 'en', {
+      openExternalUrl: () => true,
+      getCurrentPosition: async () => ({ error: 'unavailable' }),
+    });
+    assert.equal(unavailableExec.task.executionStatus, 'requires_permission');
+    assert.equal(unavailableExec.task.locationStatus, 'unavailable');
+
+    const timeoutExec = await executeConfirmedTask(nearbyTask, supportedCaps, 'en', {
+      openExternalUrl: () => true,
+      getCurrentPosition: async () => ({ error: 'timeout' }),
+    });
+    assert.equal(timeoutExec.task.executionStatus, 'requires_permission');
+    assert.equal(timeoutExec.task.locationStatus, 'timeout');
+
+    const grantedExec = await executeConfirmedTask(nearbyTask, supportedCaps, 'en', {
+      openExternalUrl: () => true,
+      getCurrentPosition: async () => ({ latitude: 12.8701, longitude: 74.843 }),
+    });
+    assert.equal(grantedExec.task.executionStatus, 'opened_externally');
+    assert.equal(grantedExec.task.locationStatus, 'granted');
+    assert.doesNotMatch(grantedExec.replyText, /12\.8701|74\.843/);
+    passed += 1;
+  }
+
+  // Test 158 (Reg 5): WhatsApp message multi-turn slot filling & draft refinement
+  {
+    const step1 = parseNaturalCommand('Can you send a message to my brother?', 'en');
+    assert.equal(step1.task?.intent, 'messaging');
+    assert.equal(step1.task?.executionStatus, 'needs_info');
+
+    const step2 = resolveTaskContextTurn(
+      'Please bring milk and bread.',
+      step1.task!,
+      createDemoSessionForTask(step1.task!, 'real_browser', 'en'),
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(step2.outcome, 'advanced_needs_info');
+    if (step2.outcome === 'advanced_needs_info') {
+      assert.equal(step2.task.target, 'my brother');
+      assert.equal(step2.task.messageContent, 'Please bring milk and bread.');
+      assert.equal(step2.task.executionStatus, 'awaiting_confirmation');
+
+      const step3 = resolveTaskContextTurn(
+        'Make it more personal.',
+        step2.task,
+        step2.session,
+        null,
+        'real_browser',
+        'en'
+      );
+      assert.equal(step3.outcome, 'updated_whatsapp_draft');
+      if (step3.outcome === 'updated_whatsapp_draft') {
+        assert.match(step3.task.messageContent || '', /my brother/i);
+      }
+    }
+    passed += 1;
+  }
+
+  // Test 159 (Reg 6): Changing mind from WhatsApp needs_info -> Google Search with "Actually, ..."
+  {
+    const waStart = parseNaturalCommand('Prepare a WhatsApp message for my brother.', 'en');
+    assert.equal(waStart.task?.executionStatus, 'needs_info');
+
+    const pivot = resolveTaskContextTurn(
+      'Actually, search for chicken curry recipes.',
+      waStart.task!,
+      createDemoSessionForTask(waStart.task!, 'real_browser', 'en'),
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(pivot.outcome, 'pass_to_new_command');
+    if (pivot.outcome === 'pass_to_new_command') {
+      assert.equal(pivot.abandonedPrevious, true);
+    }
+
+    const searchCmd = parseNaturalCommand('Actually, search for chicken curry recipes.', 'en');
+    assert.equal(searchCmd.matched, true);
+    assert.equal(searchCmd.task?.application, 'Google Search');
+    assert.equal(searchCmd.task?.target, 'chicken curry recipes');
+    assert.equal(searchCmd.task?.messageContent, null);
+    passed += 1;
+  }
+
+  // Test 160 (Reg 7): Alarm-to-reminder follow-up resolving "Yes, do that." cleanly
+  {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowIso = formatIsoDate(tomorrow);
+
+    // Date-only alarm prompt -> "Yes, do that." creates Calendar reminder slot-fill preserving tomorrow
+    const dateOnlyAlarm = parseNaturalCommand('Set an alarm for tomorrow.', 'en');
+    assert.equal(dateOnlyAlarm.matched, true);
+    assert.equal(dateOnlyAlarm.task?.action, 'set_alarm');
+    assert.equal(dateOnlyAlarm.task?.alarmDraft?.date, tomorrowIso);
+    assert.match(dateOnlyAlarm.replyText, /calendar reminder/i);
+
+    const convertDateOnly = resolveTaskContextTurn(
+      'Yes, do that.',
+      dateOnlyAlarm.task!,
+      null,
+      null,
+      'interactive_demo',
+      'en'
+    );
+    assert.equal(convertDateOnly.outcome, 'advanced_needs_info');
+    if (convertDateOnly.outcome === 'advanced_needs_info') {
+      assert.equal(convertDateOnly.task.application, 'Calendar');
+      assert.equal(convertDateOnly.task.action, 'add_calendar_event');
+      assert.equal(convertDateOnly.task.calendarDraft?.date, tomorrowIso);
+      assert.equal(convertDateOnly.task.executionStatus, 'needs_info');
+    }
+
+    // Complete alarm -> "Yes, do that." schedules Calendar reminder immediately
+    const fullAlarm = parseNaturalCommand('Set an alarm for tomorrow at 7 AM.', 'en');
+    assert.equal(fullAlarm.task?.executionStatus, 'unavailable_on_web');
+    const convertFull = resolveTaskContextTurn(
+      'Yes, do that.',
+      fullAlarm.task!,
+      null,
+      null,
+      'interactive_demo',
+      'en'
+    );
+    assert.equal(convertFull.outcome, 'advanced_needs_info');
+    if (convertFull.outcome === 'advanced_needs_info') {
+      assert.equal(convertFull.task.application, 'Calendar');
+      assert.equal(convertFull.task.calendarDraft?.time, '07:00');
+      assert.equal(convertFull.task.executionStatus, 'ready');
+      assert.equal(convertFull.executeImmediately, true);
+    }
+    passed += 1;
+  }
+
+  // Test 161 (Reg 8): Ordinary conversational questions, time/date, explanations & non-restrictive fallback
+  {
+    const timeQ = parseNaturalCommand('What time is it?', 'en');
+    assert.equal(timeQ.matched, true);
+    assert.equal(timeQ.task?.action, 'answer_time');
+    assert.match(timeQ.replyText, /currently/i);
+
+    const dateQ = parseNaturalCommand("What is today's date?", 'en');
+    assert.equal(dateQ.matched, true);
+    assert.equal(dateQ.task?.action, 'answer_date');
+    assert.match(dateQ.replyText, /^Today is /);
+
+    const upiQ = parseNaturalCommand('How does UPI work?', 'en');
+    assert.equal(upiQ.matched, true);
+    assert.match(upiQ.replyText, /UPI/i);
+
+    const jokeQ = parseNaturalCommand('Tell me a joke.', 'en');
+    assert.equal(jokeQ.matched, true);
+    assert.ok(jokeQ.replyText.length > 15);
+
+    const openEnded = parseNaturalCommand('Tell me about solar panels for home.', 'en');
+    assert.equal(openEnded.matched, true);
+    assert.equal(openEnded.task?.intent, 'general_conversation');
+    assert.ok(openEnded.task?.externalUrl?.startsWith('https://www.google.com/search?q='));
+
+    const genericFallback = buildGeneralFallbackResponse('weekend picnic checklist', 'en');
+    assert.doesNotMatch(genericFallback, /not able to perform that exact request/i);
+    assert.match(genericFallback, /Google|YouTube/i);
+    passed += 1;
+  }
+
+  // Test 162 (Reg 9): Multi-turn interview preparation conversation + clean topic switch
+  {
+    const turn1 = parseNaturalCommand('I have an interview tomorrow.', 'en');
+    assert.equal(turn1.matched, true);
+    assert.equal(turn1.task?.intent, 'general_conversation');
+    assert.equal(turn1.task?.topicContext?.domain, 'interview');
+    assert.match(turn1.replyText, /what kind of role|subject|interview/i);
+
+    const turn2 = resolveTaskContextTurn(
+      "It's for an AI internship.",
+      turn1.task!,
+      null,
+      null,
+      'real_browser',
+      'en'
+    );
+    assert.equal(turn2.outcome, 'advanced_needs_info');
+    if (turn2.outcome === 'advanced_needs_info') {
+      assert.equal(turn2.task.topicContext?.domain, 'interview');
+      assert.equal(turn2.task.topicContext?.subtopic, 'AI internship');
+      assert.match(turn2.replyText, /AI internship/i);
+      assert.match(turn2.replyText, /practice question/i);
+
+      const turn3 = resolveTaskContextTurn(
+        'Yes, ask me a practice question.',
+        turn2.task,
+        null,
+        null,
+        'real_browser',
+        'en'
+      );
+      assert.equal(turn3.outcome, 'advanced_needs_info');
+      if (turn3.outcome === 'advanced_needs_info') {
+        assert.match(turn3.replyText, /practice question/i);
+        assert.match(turn3.replyText, /AI or ML project/i);
+      }
+
+      // User switches out of interview conversation into an explicit app command
+      const exitTurn = resolveTaskContextTurn(
+        'Open YouTube.',
+        turn2.task,
+        null,
+        null,
+        'real_browser',
+        'en'
+      );
+      assert.equal(exitTurn.outcome, 'pass_to_new_command');
+    }
+    passed += 1;
+  }
+
+  // Test 163 (Reg 10): English-to-Hindi dynamic voice language switching preserving active conversation
+  {
+    const switchHi = parseNaturalCommand('अब हिंदी में बात करो।', 'en');
+    assert.equal(switchHi.matched, true);
+    assert.equal(switchHi.task?.action, 'switch_language');
+    assert.equal(switchHi.task?.targetLanguage, 'hi');
+    assert.ok(switchHi.replyText.includes('हिंदी'));
+
+    const mock = createMockSpeechEnv();
+    const ctrl = new SpeechSessionController({
+      lang: 'en',
+      env: mock.env,
+      onFinalTranscript: () => {},
+      onStateChange: () => {},
+    });
+    ctrl.startConversation();
+    assert.equal(ctrl.getSnapshot().isConversationActive, true);
+
+    ctrl.setLanguage('hi', { preserveConversation: true });
+    assert.equal(ctrl.getSnapshot().isConversationActive, true);
+    ctrl.speak(switchHi.replyText, 'hi');
+    assert.equal(mock.spokenUtterances[0].lang, 'hi-IN');
+    ctrl.destroy();
+    passed += 1;
+  }
+
+  // Test 164 (Reg 11): Hindi-to-Kannada and Kannada-to-English dynamic language switching preserving active session
+  {
+    const switchKn = parseNaturalCommand('ಈಗ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.', 'hi');
+    assert.equal(switchKn.matched, true);
+    assert.equal(switchKn.task?.action, 'switch_language');
+    assert.equal(switchKn.task?.targetLanguage, 'kn');
+    assert.ok(switchKn.replyText.includes('ಕನ್ನಡದಲ್ಲಿ'));
+
+    const switchEn = parseNaturalCommand('Please speak in English.', 'kn');
+    assert.equal(switchEn.matched, true);
+    assert.equal(switchEn.task?.action, 'switch_language');
+    assert.equal(switchEn.task?.targetLanguage, 'en');
+    assert.match(switchEn.replyText, /speak in English/i);
+
+    const mock = createMockSpeechEnv();
+    const ctrl = new SpeechSessionController({
+      lang: 'hi',
+      env: mock.env,
+      onFinalTranscript: () => {},
+      onStateChange: () => {},
+    });
+    ctrl.startConversation();
+    ctrl.setLanguage('kn', { preserveConversation: true });
+    assert.equal(ctrl.getSnapshot().isConversationActive, true);
+    ctrl.setLanguage('en', { preserveConversation: true });
+    assert.equal(ctrl.getSnapshot().isConversationActive, true);
+    ctrl.destroy();
+    passed += 1;
+  }
+
+  // Test 165 (Reg 12): Mixed-language Hinglish & Kanglish commands
+  {
+    const hinglishSearch = parseNaturalCommand('Google par chicken curry search karo.', 'hi');
+    assert.equal(hinglishSearch.matched, true);
+    assert.equal(hinglishSearch.task?.application, 'Google Search');
+    assert.match(hinglishSearch.task?.target || '', /chicken curry/i);
+
+    const hinglishVideo = parseNaturalCommand('Chicken curry recipe video dikhao.', 'hi');
+    assert.equal(hinglishVideo.matched, true);
+    assert.equal(hinglishVideo.task?.application, 'YouTube');
+    assert.match(hinglishVideo.task?.target || '', /chicken curry/i);
+
+    const kanglishYoutube = parseNaturalCommand('YouTube open maadi.', 'kn');
+    assert.equal(kanglishYoutube.matched, true);
+    assert.equal(kanglishYoutube.task?.application, 'YouTube');
+
+    const kanglishMaps = parseNaturalCommand('Hospitals huduki.', 'kn');
+    assert.equal(kanglishMaps.matched, true);
+    assert.match(kanglishMaps.task?.target || '', /hospitals/i);
+    passed += 1;
+  }
+
+  // Test 166 (Reg 13): Booking/transactional requests clarify human login/payment without pretending completed
+  {
+    const caps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const bookTrain = parseNaturalCommand('Can you book a train ticket?', 'en');
+    assert.equal(bookTrain.matched, true);
+    assert.equal(bookTrain.task?.action, 'open_booking_destination');
+    assert.equal(bookTrain.task?.application, 'IRCTC Train Booking');
+    assert.equal(bookTrain.task?.executionStatus, 'awaiting_confirmation');
+    assert.match(bookTrain.replyText, /signing in|payment/i);
+    assert.doesNotMatch(bookTrain.replyText, /booked your ticket/i);
+
+    const prepped = prepareTaskForPlatform(bookTrain.task!, caps, 'en', 'real_browser');
+    const opened: string[] = [];
+    const exec = await executeConfirmedTask(prepped.task, caps, 'en', {
+      openExternalUrl: (u) => {
+        opened.push(u);
+        return true;
+      },
+      getCurrentPosition: async () => ({ error: 'unavailable' }),
+    });
+    assert.equal(exec.task.executionStatus, 'opened_externally');
+    assert.ok(opened[0]?.includes('irctc.co.in'));
+    assert.match(exec.replyText, /has not completed any booking/i);
+    passed += 1;
+  }
+
+  // Test 167 (Reg 14): App download requests open official Play Store listing without claiming installed
+  {
+    const caps = detectPlatformCapabilities({ userAgent: 'Chrome/126.0', platform: 'Win32' });
+    const dl = parseNaturalCommand('Can you download Temple Run?', 'en');
+    assert.equal(dl.matched, true);
+    assert.equal(dl.task?.action, 'find_app_store');
+    assert.equal(dl.task?.application, 'Google Play Store');
+    assert.equal(dl.task?.target, 'Temple Run');
+    assert.equal(
+      dl.task?.externalUrl,
+      'https://play.google.com/store/search?q=Temple%20Run&c=apps'
+    );
+    assert.doesNotMatch(dl.replyText, /installed|downloaded temple run/i);
+
+    const opened: string[] = [];
+    const exec = await executeConfirmedTask(dl.task!, caps, 'en', {
+      openExternalUrl: (u) => {
+        opened.push(u);
+        return true;
+      },
+      getCurrentPosition: async () => ({ error: 'unavailable' }),
+    });
+    assert.equal(exec.task.executionStatus, 'opened_externally');
+    assert.equal(opened[0], 'https://play.google.com/store/search?q=Temple%20Run&c=apps');
+    assert.match(exec.replyText, /Play Store listing|install it yourself/i);
+    passed += 1;
+  }
+
+  // Test 168 (Reg 15): Existing features preserved (Calculator, Calendar, Welfare Form, Screen Reading, "the previous one")
+  {
+    const calc = parseNaturalCommand('What is 125 * 4?', 'en');
+    assert.equal(calc.task?.application, 'Calculator');
+    assert.equal(calc.task?.mathResult, '500');
+
+    const cal = parseNaturalCommand('Schedule a clinic visit tomorrow at 9 AM.', 'en');
+    assert.equal(cal.task?.application, 'Calendar');
+    assert.equal(cal.task?.executionStatus, 'ready');
+
+    const welfare = parseNaturalCommand('Help me fill out a welfare application.', 'en');
+    assert.equal(welfare.webAction?.type, 'start_application');
+
+    const screenRead = parseNaturalCommand('Read the screen.', 'en');
+    assert.equal(screenRead.webAction?.type, 'read_screen');
+
+    // "Open the previous one." recalls lastContext
+    const prevYt = parseNaturalCommand('Open a YouTube video for chicken curry recipe.', 'en').task!;
+    const prevSession = createDemoSessionForTask(prevYt, 'interactive_demo', 'en');
+    const prevRecall = resolveTaskContextTurn(
+      'Open the previous one.',
+      null,
+      null,
+      { task: prevYt, session: prevSession, selectedIndex: 0 },
+      'interactive_demo',
+      'en'
+    );
+    assert.equal(prevRecall.outcome, 'contextual_follow_up');
+    if (prevRecall.outcome === 'contextual_follow_up') {
+      assert.equal(prevRecall.result.action, 'select_item');
+    }
+    passed += 1;
+  }
+
+  return passed;
 }
 
 runTests().catch((err) => {

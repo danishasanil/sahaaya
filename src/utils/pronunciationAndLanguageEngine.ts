@@ -206,10 +206,58 @@ export function normalizeSpeechCommandPronunciation(
     matchedCorrections.push('mixed-language-hindi-show');
   }
 
+  // Hinglish "Google par/pe <query> search karo" -> "search Google for <query>"
+  const hinglishGoogleSearch = text.match(
+    /^(?:google|youtube)\s+(?:par|pe|mein|me)\s+(.+?)\s+(?:search\s+karo|dhundo|khojo|dikh(?:a|aiye)o)[.!?]*$/i
+  );
+  if (hinglishGoogleSearch && hinglishGoogleSearch[1].trim().length >= 2) {
+    const engine = /^youtube/i.test(text) ? 'YouTube' : 'Google';
+    text = `search ${engine} for ${hinglishGoogleSearch[1].trim()}`;
+    matchedCorrections.push('mixed-language-hindi-platform-search');
+  }
+
+  // Kanglish "<topic> video torisi / nodona" -> "show me <topic> video"
+  const kanglishShow = text.match(
+    /^(?:nanage\s+)?(.+?)\s+(?:torisi|thorisi|torsi|nodona)[.!?]*$/i
+  );
+  if (kanglishShow && kanglishShow[1].trim().length >= 2) {
+    text = `show me ${kanglishShow[1].trim()}`;
+    matchedCorrections.push('mixed-language-kannada-show');
+  }
+
   return {
     normalizedCommand: text.replace(/\s+/g, ' ').trim(),
     matchedCorrections,
   };
+}
+
+const PLACE_PRONUNCIATION_REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\b(?:hamper\s+for\s+a|hamper\s+kata|hamper\s+katta|hampan\s*katta|hampankatte|humpankatta|hampankata)\b/gi, 'Hampankatta'],
+  [/\b(?:kaderi|kadari|khadri)\b/gi, 'Kadri'],
+  [/\b(?:manglore|mangalor|mangalooru)\b/gi, 'Mangalore'],
+  [/\b(?:kankanadi)\b/gi, 'Kankanady'],
+  [/\b(?:bejay)\b/gi, 'Bejai'],
+  [/\b(?:suratkal)\b/gi, 'Surathkal'],
+  [/\b(?:banglore|bangalor|bengalooru)\b/gi, 'Bangalore'],
+  [/\b(?:maisuru)\b/gi, 'Mysuru'],
+  [/\b(?:udipi)\b/gi, 'Udupi'],
+  [/\b(?:lalbag)\b/gi, 'Lalbagh'],
+  [/\b(?:jaynagar)\b/gi, 'Jayanagar'],
+  [/\b(?:kormangala)\b/gi, 'Koramangala'],
+  [/\b(?:indira\s+nagar)\b/gi, 'Indiranagar'],
+];
+
+/**
+ * Cleans common speech-to-text misrecognitions of Indian cities and localities
+ * strictly for Maps / location queries (never applied to personal names).
+ */
+export function normalizePlaceNamePronunciation(rawPlace: string): string {
+  let text = rawPlace.trim().replace(/\s+/g, ' ');
+  if (!text) return '';
+  for (const [pattern, replacement] of PLACE_PRONUNCIATION_REPLACEMENTS) {
+    text = text.replace(pattern, replacement);
+  }
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 /**

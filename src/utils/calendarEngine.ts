@@ -457,7 +457,15 @@ function inferPeriodFrom24Hour(hour24: number): TimePeriod {
   return 'night';
 }
 
-export function extractTimeDetailsFromText(rawText: string): ExtractedTimeDetails {
+export function extractTimeDetailsFromText(
+  rawText: string,
+  options?: {
+    allowPeriodOnlyFallback?: boolean;
+    allowBareHour?: boolean;
+  }
+): ExtractedTimeDetails {
+  const allowPeriodOnlyFallback = options?.allowPeriodOnlyFallback ?? true;
+  const allowBareHour = options?.allowBareHour ?? false;
   const normalized = normalizeIndicDigits(rawText);
   const explicitPeriod = detectExplicitPeriod(normalized);
 
@@ -530,6 +538,60 @@ export function extractTimeDetailsFromText(rawText: string): ExtractedTimeDetail
     }
   }
 
+  // 4b. "at 6 tomorrow morning", "at 5", "for 6 in the evening" (guard against dates/durations)
+  const atHourMatch = normalized.match(
+    /\b(?:at|for)\s+(\d{1,2})(?!\s*(?:st|nd|rd|th|minutes?|mins?|hours?|hrs?|seconds?|days?|weeks?|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\/|-))\b/i
+  );
+  if (atHourMatch) {
+    const rawHr = Number(atHourMatch[1]);
+    if (rawHr >= 0 && rawHr <= 23) {
+      const hr24 = to24Hour(rawHr, null, explicitPeriod);
+      const time24 = `${String(hr24).padStart(2, '0')}:00`;
+      return {
+        time24,
+        displayTime: time24,
+        period: explicitPeriod || inferPeriodFrom24Hour(hr24),
+      };
+    }
+  }
+
+  // 4c. Standalone bare hour when explicitly slot-filling time ("5", "five", "6 in the morning")
+  if (allowBareHour) {
+    const bareNumMatch = normalized.match(
+      /^(?:around\s+|about\s+)?(\d{1,2})(?:\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night))?[.!?।]*$/i
+    );
+    if (bareNumMatch) {
+      const rawHr = Number(bareNumMatch[1]);
+      if (rawHr >= 0 && rawHr <= 23) {
+        const hr24 = to24Hour(rawHr, null, explicitPeriod);
+        const time24 = `${String(hr24).padStart(2, '0')}:00`;
+        return {
+          time24,
+          displayTime: time24,
+          period: explicitPeriod || inferPeriodFrom24Hour(hr24),
+        };
+      }
+    }
+    const bareSpokenRe = new RegExp(
+      `^(?:around\\s+|about\\s+)?(${spokenKeys})(?:\\s+(?:in\\s+the\\s+)?(?:morning|afternoon|evening|night|ಸುಮಾರು|ಬೆಳಗ್ಗೆ|ಬೆಳಿಗ್ಗೆ|सुबह|शाम|रात))?[.!?।]*$`,
+      'i'
+    );
+    const bareSpoken = normalized.match(bareSpokenRe);
+    if (bareSpoken) {
+      const token = bareSpoken[1];
+      const rawHr = SPOKEN_HOUR_MAP[token] ?? SPOKEN_HOUR_MAP[token.toLowerCase()];
+      if (rawHr !== undefined) {
+        const hr24 = to24Hour(rawHr, null, explicitPeriod);
+        const time24 = `${String(hr24).padStart(2, '0')}:00`;
+        return {
+          time24,
+          displayTime: time24,
+          period: explicitPeriod || inferPeriodFrom24Hour(hr24),
+        };
+      }
+    }
+  }
+
   // 5. All day
   if (/\ball\s+day\b|\bno\s+specific\s+time\b|\banytime\b/i.test(normalized)) {
     return {
@@ -540,20 +602,22 @@ export function extractTimeDetailsFromText(rawText: string): ExtractedTimeDetail
   }
 
   // 6. Period-only fallback
-  if (explicitPeriod === 'morning') {
-    return { time24: '09:00', displayTime: '09:00 AM', period: 'morning' };
-  }
-  if (explicitPeriod === 'afternoon') {
-    return { time24: '14:00', displayTime: '02:00 PM', period: 'afternoon' };
-  }
-  if (explicitPeriod === 'evening') {
-    return { time24: '18:00', displayTime: '06:00 PM', period: 'evening' };
-  }
-  if (explicitPeriod === 'night') {
-    return { time24: '21:00', displayTime: '09:00 PM', period: 'night' };
+  if (allowPeriodOnlyFallback) {
+    if (explicitPeriod === 'morning') {
+      return { time24: '09:00', displayTime: '09:00 AM', period: 'morning' };
+    }
+    if (explicitPeriod === 'afternoon') {
+      return { time24: '14:00', displayTime: '02:00 PM', period: 'afternoon' };
+    }
+    if (explicitPeriod === 'evening') {
+      return { time24: '18:00', displayTime: '06:00 PM', period: 'evening' };
+    }
+    if (explicitPeriod === 'night') {
+      return { time24: '21:00', displayTime: '09:00 PM', period: 'night' };
+    }
   }
 
-  return { time24: null, displayTime: null, period: null };
+  return { time24: null, displayTime: null, period: explicitPeriod };
 }
 
 export function extractTimeFromText(rawText: string): string | null {
@@ -597,20 +661,36 @@ export function extractCalendarCommand(
     };
   }
 
-  // 2. Show upcoming events
+  // 2. Show upcoming / today / tomorrow / date-specific events
+  const isPureDateQuestion =
+    !/\b(?:events?|appointments?|schedule|reminders?|calendar|meetings?|have)\b/i.test(lower) &&
+    /\b(?:today'?s\s+date|tomorrow'?s\s+date|the\s+date(?:\s+today)?|what\s+date\s+is|what\s+day\s+is(?:\s+it|\s+today)?)\b/i.test(
+      lower
+    );
+
   if (
-    /\b(?:show|list|what(?:'s| is on)|check|view)\b.*\b(?:upcoming\s+events|calendar\s+events|events|appointments|schedule|reminders)\b/i.test(
+    !isPureDateQuestion &&
+    (/\b(?:show|list|what(?:'s|\s+is|\s+do\s+i\s+have)(?:\s+on)?|check|view)\b.*\b(?:upcoming\s+events|calendar\s+events|events|appointments|schedule|reminders)\b/i.test(
       lower
     ) ||
-    /\bmy\s+upcoming\s+events\b/i.test(lower) ||
-    /आगामी\s*(?:कार्यक्रम|अपॉइंटमेंट)|ಮುಂಬರುವ\s*(?:ಕಾರ್ಯಕ್ರಮ|ಅಪಾಯಿಂಟ್)/.test(text)
+      /\bwhat(?:'s|\s+is|\s+do\s+i\s+have)\s+(?:on\s+(?:my\s+calendar|my\s+schedule)\s+)?(?:today|tomorrow|day\s+after\s+tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?!'s\s+date\b)\b/i.test(
+        lower
+      ) ||
+      /\b(?:show|list|check|view)\s+(?:today'?s|tomorrow'?s)\s+(?:events|appointments|schedule|reminders|calendar)\b/i.test(
+        lower
+      ) ||
+      /\bmy\s+upcoming\s+events\b/i.test(lower) ||
+      /(?:आगामी|आज|कल).*(?:कार्यक्रम|अपॉइंटमेंट|रिमाइंडर|शेड्यूल)|(?:ಮುಂಬರುವ|ಇಂದು|ನಾಳೆ).*(?:ಕಾರ್ಯಕ್ರಮ|ಅಪಾಯಿಂಟ್|ರಿಮೈಂಡರ್)/.test(
+        text
+      ))
   ) {
+    const dateInfo = extractDateFromText(text, referenceDate);
     return {
       matched: true,
       subAction: 'show_upcoming',
       title: null,
-      date: null,
-      dateLabel: null,
+      date: dateInfo.date,
+      dateLabel: dateInfo.label,
       time: null,
       missingSlots: [],
     };
@@ -658,12 +738,14 @@ export function extractCalendarCommand(
     };
   }
 
-  // 4. Add event / Schedule meeting / Remind me about ...
+  // 4. Add event / Schedule meeting / Remind me (about|of|to) ...
   const addOrRemindMatch =
     /\b(?:add|schedule|create|book|set|put)\b.*\b(?:appointment|event|meeting|reminder|calendar)\b/i.test(
       lower
     ) ||
-    /\bremind\s+me\s+(?:about|of|to)\b/i.test(lower) ||
+    (/\bschedule\s+(?:a|an|my|the)\s+/i.test(lower) &&
+      !/\b(?:train|flight|bus|cab|taxi|hotel|ticket|movie)\b/i.test(lower)) ||
+    /\bremind\s+me\b(?:\s+(?:about|of|to)\b|.*\b(?:about|of|to)\b)/i.test(lower) ||
     /(?:अपॉइंटमेंट|मीटिंग|रिमाइंडर|कार्यक्रम).*(?:जोड़ो|बनाओ|रखो|याद दिलाओ|शेड्यूल)/.test(text) ||
     /(?:ಅಪಾಯಿಂಟ್|ಮೀಟಿಂಗ್|ರಿಮೈಂಡರ್|ಕಾರ್ಯಕ್ರಮ).*(?:ಸೇರಿಸಿ|ನೆನಪಿಸಿ|ನಿಗದಿ)/.test(text);
 
@@ -680,7 +762,13 @@ export function extractCalendarCommand(
   }
 
   const dateInfo = extractDateFromText(text, referenceDate);
-  const timeInfo = extractTimeFromText(text);
+  const extractedTime = extractTimeFromText(text);
+  const isActionTaskReminder =
+    /\bremind\s+me\b/i.test(lower) &&
+    /\bto\s+[a-z]/i.test(lower) &&
+    !/\b(?:meeting|appointment)\b/i.test(lower);
+  const timeInfo = extractedTime || (isActionTaskReminder ? 'All day' : null);
+
   const monthKeys = Object.keys(MONTHS_INDEX).join('|');
   const monthDateCleanup1 = new RegExp(
     `\\b(?:on\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${monthKeys})(?:[,\\s]+\\d{4})?\\b`,
@@ -701,7 +789,7 @@ export function extractCalendarCommand(
   let title = text
     .replace(/^(?:(?:hey|hi|hello)\s+)?sahaaya[, ]+\s*/i, '')
     .replace(
-      /^(?:please\s+|can\s+you\s+|could\s+you\s+|help\s+me\s+)*(?:add|schedule|create|book|set|put|remind\s+me\s+(?:about|of|to))\s+(?:a\s+|an\s+|the\s+|my\s+)?/i,
+      /^(?:please\s+|can\s+you\s+|could\s+you\s+|help\s+me\s+)*(?:add|schedule|create|book|set|put|remind\s+me(?:\s+(?:about|of|to))?)\s+(?:a\s+|an\s+|the\s+|my\s+)?/i,
       ''
     )
     .replace(/\b(?:in\s+the\s+calendar|on\s+the\s+calendar|to\s+the\s+calendar|to\s+my\s+calendar|on\s+my\s+calendar|in\s+my\s+calendar|in\s+calendar)\b/gi, '')
@@ -715,6 +803,7 @@ export function extractCalendarCommand(
     .replace(/\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, '')
     .replace(/\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b/gi, '')
     .replace(/\b(?:in\s+the\s+)?(?:morning|afternoon|evening)\b/gi, '')
+    .replace(/^(?:to|about|of)\s+/i, '')
     .replace(/\b(?:called|named)\s+/i, '')
     .replace(/\b(?:on|at|for)\s*$/i, '')
     .replace(/[.!?।]+$/, '')
@@ -753,23 +842,23 @@ export function buildCalendarPrompt(
 ): string {
   if (extraction.subAction === 'open_calendar') {
     if (lang === 'hi') {
-      return 'डेमो मोड में कैलेंडर खोल दिया गया है (कोई असली फ़ोन कैलेंडर या अलार्म नहीं बनाया गया)।';
+      return 'सहाय कैलेंडर खोल दिया गया है (स्थानीय ब्राउज़र कैलेंडर, असली फ़ोन कैलेंडर नहीं)।';
     }
     if (lang === 'kn') {
-      return 'ಡೆಮೊ ಮೋಡ್‌ನಲ್ಲಿ ಕ್ಯಾಲೆಂಡರ್ ತೆರೆಯಲಾಗಿದೆ (ಯಾವುದೇ ನಿಜವಾದ ಫೋನ್ ಕ್ಯಾಲೆಂಡರ್ ಅಥವಾ ಅಲಾರಾಂ ರಚಿಸಲಾಗಿಲ್ಲ).';
+      return 'ಸಹಾಯ ಕ್ಯಾಲೆಂಡರ್ ತೆರೆಯಲಾಗಿದೆ (ಸ್ಥಳೀಯ ಬ್ರೌಸರ್ ಕ್ಯಾಲೆಂಡರ್, ನಿಜವಾದ ಫೋನ್ ಕ್ಯಾಲೆಂಡರ್ ಅಲ್ಲ).';
     }
-    return 'Simulated Calendar opened in Sahaaya Demo Mode. You can view dates, switch months, and add, edit, or remove local demo events.';
+    return 'Calendar opened in Sahaaya (local browser calendar only — no real phone calendar event or alarm was created).';
   }
 
   if (extraction.missingSlots.includes('date')) {
     const noun = (extraction.title || 'event').toLowerCase();
     if (lang === 'hi') {
-      return `"${extraction.title || 'कार्यक्रम'}" के लिए आप किस दिन की तारीख रखना चाहते हैं? (जैसे "कल", "सोमवार", या "30 नवंबर")`;
+      return `"${extraction.title || 'कार्यक्रम'}" किस दिन रखना है? (जैसे कल या सोमवार)`;
     }
     if (lang === 'kn') {
-      return `"${extraction.title || 'ಕಾರ್ಯಕ್ರಮ'}" ಗಾಗಿ ಯಾವ ದಿನಾಂಕವನ್ನು ನಿಗದಿಪಡಿಸಬೇಕು? (ಉದಾ. "ನಾಳೆ", "ಸೋಮವಾರ", ಅಥವಾ "ನವೆಂಬರ್ 30")`;
+      return `"${extraction.title || 'ಕಾರ್ಯಕ್ರಮ'}" ಅನ್ನು ಯಾವ ದಿನ ನಿಗದಿಪಡಿಸಬೇಕು? (ಉದಾ. ನಾಳೆ ಅಥವಾ ಸೋಮವಾರ)`;
     }
-    return `Of course. Which date should I put "${noun}" in your calendar? For example, you can say "tomorrow", "Monday", or "30th November".`;
+    return `Which date should I put "${noun}" on? For example, tomorrow or Monday.`;
   }
 
   if (extraction.missingSlots.includes('time')) {
@@ -778,21 +867,21 @@ export function buildCalendarPrompt(
         ? `a ${extraction.title.toLowerCase()}`
         : `"${extraction.title || 'this event'}"`;
     if (lang === 'hi') {
-      return `ज़रूर, मैं कैलेंडर में मदद कर सकता हूँ। इसे किस समय पर रखना है? (जैसे "सुबह 10 बजे" या "पूरा दिन")`;
+      return `${noun} किस समय रखना है? (जैसे सुबह 10 बजे या पूरा दिन)`;
     }
     if (lang === 'kn') {
-      return `ಖಂಡಿತ, ನಾನು ಕ್ಯಾಲೆಂಡರ್‌ನಲ್ಲಿ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ. ಇದನ್ನು ಯಾವ ಸಮಯಕ್ಕೆ ನಿಗದಿಪಡಿಸಬೇಕು? (ಉದಾ. "10 AM" ಅಥವಾ "All day")`;
+      return `${noun} ಅನ್ನು ಯಾವ ಸಮಯಕ್ಕೆ ನಿಗದಿಪಡಿಸಬೇಕು? (ಉದಾ. 10 AM ಅಥವಾ All day)`;
     }
-    return `Of course. I can help you schedule ${noun}. What time should I put it in your calendar?`;
+    return `What time should I put ${noun} in your calendar?`;
   }
 
   if (extraction.missingSlots.includes('title')) {
     const noun = (extraction.title || 'event').toLowerCase();
     if (lang === 'hi') {
-      return `इस ${noun === 'meeting' ? 'मीटिंग' : 'कार्यक्रम'} का नाम क्या रखना चाहेंगे?`;
+      return `इस ${noun === 'meeting' ? 'मीटिंग' : 'कार्यक्रम'} का नाम क्या रखूँ?`;
     }
     if (lang === 'kn') {
-      return `ಈ ${noun === 'meeting' ? 'ಮೀಟಿಂಗ್' : 'ಕಾರ್ಯಕ್ರಮ'}ಗೆ ಯಾವ ಹೆಸರನ್ನು ಇಡಲು ಬಯಸುತ್ತೀರಿ?`;
+      return `ಈ ${noun === 'meeting' ? 'ಮೀಟಿಂಗ್' : 'ಕಾರ್ಯಕ್ರಮ'}ಗೆ ಯಾವ ಹೆಸರು ಇಡಬೇಕು?`;
     }
     return `What would you like to name the ${noun === 'reminder' ? 'event' : noun}?`;
   }

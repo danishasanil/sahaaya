@@ -40,6 +40,7 @@ import {
   buildGeneralFallbackResponse,
   classifyPendingConfirmationReply,
   CommandParseResult,
+  parseMapsRefinement,
   parseNaturalCommand,
 } from './utils/commandIntentEngine';
 import { DEMO_APP_REGISTRY, resolveDemoAppId } from './utils/demoAppRegistry';
@@ -103,7 +104,7 @@ export default function App() {
   }));
   const [activeField, setActiveField] = useState<ApplicationFieldKey>('fullName');
   const [focusedFormField, setFocusedFormField] = useState<ApplicationFieldKey | null>(null);
-  const [executionMode, setExecutionMode] = useState<ExecutionMode>('interactive_demo');
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>('real_browser');
   const [conversationMode, setConversationMode] = useState<ConversationMode>('general');
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
@@ -125,6 +126,7 @@ export default function App() {
   const [confirmationNumber, setConfirmationNumber] = useState<string>('');
   const [submittedAt, setSubmittedAt] = useState<string>('');
   const demoTimersRef = useRef<number[]>([]);
+  const locationPermissionDeniedRef = useRef(false);
 
   // Refs for latest state inside speech callback
   const stateRef = useRef({
@@ -437,14 +439,21 @@ export default function App() {
   );
 
   const runPlatformExecution = useCallback(
-    async (taskToRun: AssistantTask, curLang: LanguageCode) => {
+    async (
+      taskToRun: AssistantTask,
+      curLang: LanguageCode,
+      modeOverride?: ExecutionMode
+    ) => {
       clearDemoTimers();
       if (taskToRun.intent !== 'application_task') {
         setConversationMode('general');
         setPendingConfirmation(null);
       }
-      const curExecMode = stateRef.current.executionMode;
+      const userMode = stateRef.current.executionMode;
       const appId = resolveDemoAppId(taskToRun);
+      const isBuiltInTool = appId === 'calendar' || appId === 'calculator';
+      const curExecMode: ExecutionMode =
+        modeOverride || (isBuiltInTool ? 'interactive_demo' : userMode);
       const executingTask: AssistantTask = {
         ...taskToRun,
         executionStatus: 'executing',
@@ -453,7 +462,7 @@ export default function App() {
       setIsProcessing(true);
 
       try {
-        if (curExecMode === 'interactive_demo') {
+        if (curExecMode === 'interactive_demo' && userMode === 'interactive_demo') {
           const initial = createDemoSessionForTask(executingTask, curExecMode, curLang, {
             applicationData: stateRef.current.data,
             activeField: stateRef.current.activeField,
@@ -497,6 +506,11 @@ export default function App() {
           const lastDelay =
             timeline.length > 0 ? timeline[timeline.length - 1].delayMs : 500;
           const finishTimerId = window.setTimeout(() => {
+            if (finalRes.task.locationStatus === 'denied') {
+              locationPermissionDeniedRef.current = true;
+            } else if (finalRes.task.locationStatus === 'granted') {
+              locationPermissionDeniedRef.current = false;
+            }
             setActiveTask(finalRes.task);
             setDemoSession(finalRes.session);
             setLastTaskContext({
@@ -522,6 +536,11 @@ export default function App() {
           speech.platformCapabilities,
           curLang
         );
+        if (result.task.locationStatus === 'denied') {
+          locationPermissionDeniedRef.current = true;
+        } else if (result.task.locationStatus === 'granted') {
+          locationPermissionDeniedRef.current = false;
+        }
         setActiveTask(result.task);
         setDemoSession(result.session);
         setLastTaskContext({
@@ -564,6 +583,9 @@ export default function App() {
       appendMessage('user', cleaned);
       setIsProcessing(true);
       speech.pauseListeningForProcessing();
+      if (/\b(?:allow|enable|retry|use\s+my|share)\s+location\b/i.test(cleaned)) {
+        locationPermissionDeniedRef.current = false;
+      }
 
       setTimeout(() => {
         // Branch 1A: Unified deterministic task & context state-machine arbiter
@@ -625,7 +647,11 @@ export default function App() {
           }
 
           if (turn.outcome === 'advanced_needs_info') {
-            if (turn.executeImmediately) {
+            if (
+              turn.executeImmediately ||
+              (turn.task.intent === 'search' &&
+                turn.task.executionStatus === 'awaiting_confirmation')
+            ) {
               void runPlatformExecution(turn.task, curLang);
               return;
             }
@@ -639,12 +665,21 @@ export default function App() {
                   )
                 : { task: turn.task, replyOverride: undefined };
             setActiveTask(prepared.task);
-            setDemoSession(
-              createDemoSessionForTask(prepared.task, curExecMode, curLang, {
-                applicationData: curData,
-                activeField: curField,
-              })
-            );
+            if (
+              prepared.task.intent === 'general_conversation' ||
+              prepared.task.executionStatus === 'unavailable_on_web' ||
+              (prepared.task.action === 'set_alarm' &&
+                prepared.task.executionStatus === 'needs_info')
+            ) {
+              setDemoSession(null);
+            } else {
+              setDemoSession(
+                createDemoSessionForTask(prepared.task, curExecMode, curLang, {
+                  applicationData: curData,
+                  activeField: curField,
+                })
+              );
+            }
             const demoPrompt = buildDemoConfirmationPrompt(
               prepared.task,
               curExecMode,
@@ -889,56 +924,51 @@ export default function App() {
             return;
           }
 
-          // Treat short city/area reply as refining the search unless user gave a command or unrelated question
           const maybeNewCmd = parseNaturalCommand(cleaned, curLang);
-          const wordCount = cleaned.split(/\s+/).filter(Boolean).length;
-          const looksLikePlaceReply =
-            !maybeNewCmd.matched &&
-            !isLikelyUnrelatedQuestion(cleaned) &&
-            wordCount >= 1 &&
-            wordCount <= 6 &&
-            !/^(?:i don'?t know|not sure|never mind|tell me|nothing)$/i.test(cleaned);
-          if (looksLikePlaceReply) {
-            const baseQuery = (curTask.target || 'hospitals')
-              .replace(/\b(near me|nearby|closest)\b/gi, '')
-              .trim();
-            const refinedQuery = `${baseQuery || 'hospitals'} in ${cleaned.replace(/[.!?]+$/, '').trim()}`;
-            const refinedTask: AssistantTask = {
-              ...curTask,
-              target: refinedQuery,
-              requiresLocation: false,
-              locationStatus: 'not_needed',
-              executionStatus: 'awaiting_confirmation',
-            };
-            const prepared = prepareTaskForPlatform(
-              refinedTask,
-              speech.platformCapabilities,
-              curLang,
-              curExecMode
-            );
-            setActiveTask(prepared.task);
-            setDemoSession(
-              createDemoSessionForTask(prepared.task, curExecMode, curLang, {
-                applicationData: curData,
-                activeField: curField,
-              })
-            );
-            const confirmMsg =
-              curLang === 'hi'
-                ? `मैंने "${refinedQuery}" खोजने की तैयारी की है। क्या आप इसे खोलना चाहेंगे?`
-                : curLang === 'kn'
-                  ? `"${refinedQuery}" ಹುಡುಕಲು ಸಿದ್ಧವಾಗಿದೆ. ನಾನು ಅದನ್ನು ತೆರೆಯಲೇ?`
-                  : `I prepared a search for "${refinedQuery}". Would you like me to open it in Google Maps?`;
-            appendMessage('assistant', confirmMsg);
-            speech.speak(confirmMsg, curLang);
-            setIsProcessing(false);
-            return;
+          if (!maybeNewCmd.matched && !isLikelyUnrelatedQuestion(cleaned)) {
+            const refined = parseMapsRefinement(cleaned, curTask, curLang);
+            if (refined.matched) {
+              if (refined.shouldExecuteNow) {
+                void runPlatformExecution(refined.task, curLang);
+                return;
+              }
+              const prepared = prepareTaskForPlatform(
+                refined.task,
+                speech.platformCapabilities,
+                curLang,
+                curExecMode
+              );
+              setActiveTask(prepared.task);
+              setDemoSession(
+                createDemoSessionForTask(prepared.task, curExecMode, curLang, {
+                  applicationData: curData,
+                  activeField: curField,
+                })
+              );
+              appendMessage('assistant', refined.replyText);
+              speech.speak(refined.replyText, curLang);
+              setIsProcessing(false);
+              return;
+            }
           }
         }
 
-        // Branch 3: Modular Natural-Language Command Understanding + Platform / Interactive Demo Layer
+        // Branch 3: Modular Natural-Language Command Understanding + Direct Execution / Confirmation Layer
         const cmdResult = parseNaturalCommand(cleaned, curLang);
         if (cmdResult.matched && cmdResult.task) {
+          // Handle mid-conversation voice/UI language switch while preserving conversation history & context
+          if (
+            cmdResult.task.action === 'switch_language' &&
+            cmdResult.task.targetLanguage
+          ) {
+            const nextLang = cmdResult.task.targetLanguage;
+            setLanguage(nextLang);
+            appendMessage('assistant', cmdResult.replyText);
+            speech.speak(cmdResult.replyText, nextLang);
+            setIsProcessing(false);
+            return;
+          }
+
           clearDemoTimers();
           if (cmdResult.task.intent !== 'application_task') {
             setConversationMode('general');
@@ -948,32 +978,84 @@ export default function App() {
           const appId = resolveDemoAppId(cmdResult.task);
           const descriptor = DEMO_APP_REGISTRY[appId];
 
-          // In Interactive Demo Mode, native-only apps (Camera, Settings, Phone, Calculator, Calendar when ready) launch smoothly into animated demo
-          // Never auto-run tasks already marked unavailable_on_web (e.g. native Clock / Alarm or cellular Phone Call)
-          if (
-            curExecMode === 'interactive_demo' &&
-            cmdResult.task.intent === 'app_launch' &&
+          const isBuiltInTool = appId === 'calendar' || appId === 'calculator';
+          const isSensitiveOrDestructive =
+            cmdResult.task.intent === 'messaging' ||
+            cmdResult.task.action === 'delete_calendar_event' ||
+            cmdResult.task.action === 'open_booking_destination';
+          const isReadyToRun =
+            cmdResult.task.intent !== 'general_conversation' &&
             cmdResult.task.executionStatus !== 'needs_info' &&
             cmdResult.task.executionStatus !== 'unavailable_on_web' &&
-            !descriptor.supportsRealBrowser &&
-            !descriptor.requiresSensitiveConfirmation &&
-            cmdResult.task.application
-          ) {
-            void runPlatformExecution(cmdResult.task, curLang);
-            return;
-          }
+            cmdResult.task.executionStatus !== 'failed';
 
-          const prepared = prepareTaskForPlatform(
+          const effectiveModeForTask: ExecutionMode = isBuiltInTool
+            ? 'interactive_demo'
+            : curExecMode;
+          let prepared = prepareTaskForPlatform(
             cmdResult.task,
             speech.platformCapabilities,
             curLang,
-            curExecMode
+            effectiveModeForTask
           );
+
+          // Respect session geolocation denial: ask for city/area instead of re-prompting geolocation
+          if (
+            prepared.task.requiresLocation &&
+            curExecMode === 'real_browser' &&
+            locationPermissionDeniedRef.current
+          ) {
+            prepared = {
+              task: {
+                ...prepared.task,
+                executionStatus: 'requires_permission',
+                locationStatus: 'denied',
+                capabilityNote:
+                  'Location access was denied earlier in this session. Share your city or area name, or tap the general Google Maps link.',
+              },
+              replyOverride:
+                curLang === 'hi'
+                  ? 'पहले लोकेशन की अनुमति नहीं मिली थी, इसलिए कृपया अपने शहर या इलाके का नाम बताएँ (या स्क्रीन पर सामान्य खोज लिंक खोलें)।'
+                  : curLang === 'kn'
+                    ? 'ಈ ಹಿಂದೆ ಸ್ಥಳದ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿತ್ತು. ದಯವಿಟ್ಟು ನಿಮ್ಮ ನಗರ ಅಥವಾ ಪ್ರದೇಶದ ಹೆಸರನ್ನು ತಿಳಿಸಿ, ಅಥವಾ ಸಾಮಾನ್ಯ Google Maps ಲಿಂಕ್ ತೆರೆಯಿರಿ.'
+                    : 'Location permission was declined earlier. Please tell me your city or area name, or tap the general Google Maps link on screen.',
+            };
+          }
+
+          const needsLocationConfirmation =
+            Boolean(prepared.task.requiresLocation) && curExecMode === 'real_browser';
+
+          // Direct execution for clear, non-destructive commands:
+          // - Built-in Sahaaya Calculator & Calendar (non-delete) run directly in both modes
+          // - Supported web destinations execute directly unless location permission confirmation is needed
+          if (
+            isReadyToRun &&
+            !isSensitiveOrDestructive &&
+            !needsLocationConfirmation &&
+            (isBuiltInTool ||
+              descriptor.supportsRealBrowser ||
+              (curExecMode === 'interactive_demo' &&
+                cmdResult.task.intent === 'app_launch' &&
+                !descriptor.requiresSensitiveConfirmation &&
+                cmdResult.task.application))
+          ) {
+            void runPlatformExecution(
+              prepared.task,
+              curLang,
+              effectiveModeForTask
+            );
+            return;
+          }
+
           setActiveTask(prepared.task);
 
           if (
             prepared.task.intent !== 'general_conversation' &&
-            prepared.task.executionStatus !== 'unavailable_on_web'
+            prepared.task.executionStatus !== 'unavailable_on_web' &&
+            !(
+              prepared.task.action === 'set_alarm' &&
+              prepared.task.executionStatus === 'needs_info'
+            )
           ) {
             setDemoSession(
               createDemoSessionForTask(prepared.task, curExecMode, curLang, {

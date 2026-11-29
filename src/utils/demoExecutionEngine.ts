@@ -1365,11 +1365,29 @@ export async function runDemoExecution(
         ? `Removed "${delRes.removed.title}" from the simulated calendar.`
         : 'No matching events found in the simulated calendar.';
     } else if (task.action === 'show_calendar_events') {
-      calState.events = loadDemoCalendarEvents();
-      notice =
-        calState.events.length > 0
-          ? `Showing ${calState.events.length} upcoming simulated calendar event(s).`
-          : 'There are no upcoming events in your simulated calendar yet.';
+      const allEvents = loadDemoCalendarEvents();
+      const targetDate = task.calendarDraft?.date || null;
+      const targetLabel = task.calendarDraft?.dateLabel || targetDate;
+      if (targetDate) {
+        const dt = new Date(`${targetDate}T00:00:00`);
+        calState.selectedDate = targetDate;
+        if (!Number.isNaN(dt.getTime())) {
+          calState.viewYear = dt.getFullYear();
+          calState.viewMonth = dt.getMonth();
+        }
+        const matching = allEvents.filter((ev) => ev.date === targetDate);
+        calState.events = allEvents;
+        notice =
+          matching.length > 0
+            ? `Events for ${targetLabel}: ${matching.map((e) => `${e.title} at ${e.time}`).join('; ')}.`
+            : `No events scheduled for ${targetLabel} in your Sahaaya calendar.`;
+      } else {
+        calState.events = allEvents;
+        notice =
+          allEvents.length > 0
+            ? `Showing ${allEvents.length} upcoming calendar event(s).`
+            : 'There are no upcoming events in your Sahaaya calendar yet.';
+      }
     }
     calState.lastActionNotice = notice;
     sessionBeforeComplete = {
@@ -1445,17 +1463,31 @@ export async function runDemoExecution(
             ? `ನಿಮ್ಮ ಸ್ಥಳೀಯ ಡೆಮೊ ಕ್ಯಾಲೆಂಡರ್‌ನಲ್ಲಿ "${task.calendarDraft.title}" (${task.calendarDraft.dateLabel || task.calendarDraft.date}, ${task.calendarDraft.time}) ಸೇರಿಸಲಾಗಿದೆ. ಗಮನಿಸಿ: ಇದು ಕೇವಲ ಡೆಮೊ, ನಿಜವಾದ ಫೋನ್ ಕ್ಯಾಲೆಂಡರ್ ಅಥವಾ ಅಲಾರಾಂ ಅಲ್ಲ.`
             : cal.lastActionNotice;
     } else if (task.action === 'show_calendar_events') {
+      const targetDate = task.calendarDraft?.date || null;
+      const targetLabel = task.calendarDraft?.dateLabel || targetDate;
+      const relevantEvents = targetDate
+        ? cal.events.filter((e) => e.date === targetDate)
+        : cal.events;
       const evSummary =
-        cal.events.length > 0
-          ? cal.events
+        relevantEvents.length > 0
+          ? relevantEvents
               .slice(0, 4)
-              .map((e) => `${e.title} (${e.date} at ${e.time})`)
+              .map((e) =>
+                targetDate ? `${e.title} at ${e.time}` : `${e.title} (${e.date} at ${e.time})`
+              )
               .join('; ')
           : '';
-      replyText =
-        cal.events.length > 0
-          ? `You have ${cal.events.length} simulated event(s): ${evSummary}.`
-          : 'There are no upcoming events in your simulated calendar yet.';
+      if (targetDate) {
+        replyText =
+          relevantEvents.length > 0
+            ? `For ${targetLabel}, you have ${relevantEvents.length} event(s): ${evSummary}.`
+            : `You have no events scheduled for ${targetLabel}.`;
+      } else {
+        replyText =
+          relevantEvents.length > 0
+            ? `You have ${relevantEvents.length} event(s): ${evSummary}.`
+            : 'There are no upcoming events in your Sahaaya calendar yet.';
+      }
     } else {
       replyText = cal.lastActionNotice;
     }
@@ -1509,7 +1541,7 @@ function isPendingEditRequest(rawText: string): boolean {
     .trim();
   if (!normalized) return false;
   return (
-    /^(?:please\s+)?(?:edit|change|modify|update|rewrite)(?:\s+(?:it|this|that|the\s+request|the\s+message|the\s+search|my\s+request))?$/i.test(
+    /^(?:(?:actually|wait|no)[,\s]+)?(?:please\s+)?(?:edit|change|modify|update|rewrite)(?:\s+(?:it|this|that|the\s+request|the\s+message|the\s+search|my\s+request))?(?:\s+instead)?$/i.test(
       normalized
     ) ||
     /^(?:बदलो|बदलें|संपादित\s*करो|बदलना\s*है)$/.test(normalized) ||

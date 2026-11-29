@@ -809,34 +809,37 @@ export function VoiceAssistantScreen({
               )}
             </div>
 
-            {/* Quick Example Prompt Suggestions */}
-            <div className="pt-2 border-t border-[var(--sahaaya-border)]">
-              <p className="text-xs font-semibold text-[#5C5363] mb-2">
-                {t.assistant.quickExamplesLabel}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {conversationMode === 'welfare_form' ? (
-                  <button
-                    type="button"
-                    onClick={() => onSendText(currentFieldMeta.example)}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#EFEAF6] hover:bg-[#A995C8]/30 text-[#493451] text-sm font-medium transition-colors cursor-pointer text-left"
-                  >
-                    Sample (Demo): “{currentFieldMeta.example}”
-                  </button>
-                ) : (
-                  t.assistant.generalExamples.map((example) => (
+            {/* Quick Example Prompt Suggestions (hidden during active general tasks to avoid clutter; samples live in Demo Guide) */}
+            {(conversationMode === 'welfare_form' ||
+              (!activeTask && messages.length <= 1)) && (
+              <div className="pt-2 border-t border-[var(--sahaaya-border)]">
+                <p className="text-xs font-semibold text-[#5C5363] mb-2">
+                  {t.assistant.quickExamplesLabel}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {conversationMode === 'welfare_form' ? (
                     <button
-                      key={example}
                       type="button"
-                      onClick={() => onSendText(example)}
+                      onClick={() => onSendText(currentFieldMeta.example)}
                       className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#EFEAF6] hover:bg-[#A995C8]/30 text-[#493451] text-sm font-medium transition-colors cursor-pointer text-left"
                     >
-                      “{example}”
+                      Sample (Demo): “{currentFieldMeta.example}”
                     </button>
-                  ))
-                )}
+                  ) : (
+                    t.assistant.generalExamples.map((example) => (
+                      <button
+                        key={example}
+                        type="button"
+                        onClick={() => onSendText(example)}
+                        className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#EFEAF6] hover:bg-[#A995C8]/30 text-[#493451] text-sm font-medium transition-colors cursor-pointer text-left"
+                      >
+                        “{example}”
+                      </button>
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Accessible Text Input Fallback */}
             <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3 pt-1">
@@ -871,6 +874,7 @@ export function VoiceAssistantScreen({
                 key={`exec-${demoSession.taskId}`}
                 language={language}
                 session={demoSession}
+                activeTask={activeTask}
                 onConfirm={onConfirmTask}
                 onCancel={onCancelTask}
               />
@@ -913,68 +917,47 @@ export function VoiceAssistantScreen({
                       {t.assistant.taskInspector.detectedTaskLabel}
                     </p>
                     <p className="text-[#493451] font-semibold mt-0.5">
-                      {activeTask.semanticIntent
-                        ? `${activeTask.semanticIntent} · `
-                        : ''}
                       {t.assistant.taskInspector.categoryLabels[activeTask.intent]}
+                      {activeTask.application ? ` · ${activeTask.application}` : ''}
+                      {activeTask.target && activeTask.target !== activeTask.application
+                        ? ` (${activeTask.target})`
+                        : ''}
                     </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 border-t border-[var(--sahaaya-border)] pt-2.5">
-                    <div>
-                      <p className="text-xs font-semibold text-[#5C5363]">
-                        {t.assistant.taskInspector.applicationLabel}
+                    {activeTask.recipient && (
+                      <p className="text-xs text-[#5C5363] mt-1">
+                        Recipient: {activeTask.recipient}
                       </p>
-                      <p className="text-[#493451] font-semibold mt-0.5">
-                        {activeTask.application || 'Sahaaya'}
+                    )}
+                    {activeTask.messageContent && (
+                      <p className="text-xs text-[#5C5363] mt-1">
+                        Message: “{activeTask.messageContent}”
                       </p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-[#5C5363]">
-                        {t.assistant.taskInspector.requestedActionLabel}
+                    )}
+                    {activeTask.locationContext?.businessOrCategory && (
+                      <p className="text-xs text-[#5C5363] mt-1">
+                        Category: {activeTask.locationContext.businessOrCategory}
                       </p>
-                      <p className="text-[#302B33] font-medium mt-0.5">
-                        {activeTask.action === 'set_alarm'
-                          ? 'Set alarm'
-                          : activeTask.target && activeTask.target !== activeTask.application
-                            ? activeTask.target
-                            : activeTask.action.replace(/_/g, ' ')}
+                    )}
+                    {activeTask.locationContext?.location && (
+                      <p className="text-xs text-[#5C5363] mt-1">
+                        Location: {activeTask.locationContext.location}
                       </p>
-                    </div>
-                  </div>
-
-                  {activeTask.alarmDraft && (
-                    <div className="rounded-xl bg-[#F7F1E8] border border-[var(--sahaaya-border)] px-3 py-2 text-xs text-[#302B33] flex flex-wrap gap-x-4 gap-y-1">
-                      <span>
-                        <strong className="text-[#493451]">Time:</strong>{' '}
-                        {activeTask.alarmDraft.time || 'Not specified'}
-                      </span>
-                      <span>
-                        <strong className="text-[#493451]">Date:</strong>{' '}
-                        {activeTask.alarmDraft.dateLabel
-                          ? `${activeTask.alarmDraft.dateLabel}${
-                              activeTask.alarmDraft.date
-                                ? ` (${activeTask.alarmDraft.date})`
-                                : ''
-                            }`
-                          : activeTask.alarmDraft.date || 'Not specified'}
-                      </span>
-                      {activeTask.alarmDraft.period && (
-                        <span>
-                          <strong className="text-[#493451]">Period:</strong>{' '}
-                          {activeTask.alarmDraft.period}
-                        </span>
+                    )}
+                    {activeTask.alarmDraft &&
+                      (activeTask.alarmDraft.time ||
+                        activeTask.alarmDraft.dateLabel ||
+                        activeTask.alarmDraft.period) && (
+                        <p className="text-xs text-[#5C5363] mt-1">
+                          {[
+                            activeTask.alarmDraft.time,
+                            activeTask.alarmDraft.dateLabel || activeTask.alarmDraft.date,
+                            activeTask.alarmDraft.period,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
                       )}
-                    </div>
-                  )}
-
-                  {activeTask.intent === 'messaging' && activeTask.messageContent && (
-                    <div className="border-t border-[var(--sahaaya-border)] pt-2.5">
-                      <p className="text-xs text-[#5C5363]">
-                        “{activeTask.messageContent}”
-                      </p>
-                    </div>
-                  )}
+                  </div>
 
                   <div className="border-t border-[var(--sahaaya-border)] pt-2.5">
                     <p className="text-xs font-semibold text-[#5C5363]">
@@ -1035,6 +1018,7 @@ export function VoiceAssistantScreen({
 
                   {activeTask.externalUrl &&
                     (activeTask.executionStatus === 'opened_externally' ||
+                      activeTask.executionStatus === 'executed_in_web' ||
                       activeTask.executionStatus === 'failed' ||
                       activeTask.executionStatus === 'requires_permission' ||
                       activeTask.executionStatus === 'unavailable_on_web') && (
@@ -1058,71 +1042,73 @@ export function VoiceAssistantScreen({
             </section>
           )}
 
-          <div className="rounded-3xl bg-[#FFFCF7] border border-[var(--sahaaya-border)] shadow-[var(--sahaaya-shadow)] p-5 sm:p-6">
-            <h2 className="font-display text-xl font-semibold text-[#302B33]">
-              {t.assistant.capturedSummaryTitle}
-            </h2>
-            <p className="text-sm text-[#5C5363] mt-1 mb-4">
-              {t.assistant.emptySummaryHint}
-            </p>
+          {(conversationMode === 'welfare_form' || stats.filledCount > 0) && (
+            <div className="rounded-3xl bg-[#FFFCF7] border border-[var(--sahaaya-border)] shadow-[var(--sahaaya-shadow)] p-5 sm:p-6">
+              <h2 className="font-display text-xl font-semibold text-[#302B33]">
+                {t.assistant.capturedSummaryTitle}
+              </h2>
+              <p className="text-sm text-[#5C5363] mt-1 mb-4">
+                {t.assistant.emptySummaryHint}
+              </p>
 
-            <ul className="divide-y divide-[var(--sahaaya-border)]">
-              {APPLICATION_FIELD_ORDER.map((fieldKey, idx) => {
-                const value = data[fieldKey];
-                const isFilled = value.trim().length > 0;
-                const isCurrent =
-                  conversationMode === 'welfare_form' && activeField === fieldKey;
-                const isJustUpdated = recentUpdatedField === fieldKey;
+              <ul className="divide-y divide-[var(--sahaaya-border)]">
+                {APPLICATION_FIELD_ORDER.map((fieldKey, idx) => {
+                  const value = data[fieldKey];
+                  const isFilled = value.trim().length > 0;
+                  const isCurrent =
+                    conversationMode === 'welfare_form' && activeField === fieldKey;
+                  const isJustUpdated = recentUpdatedField === fieldKey;
 
-                return (
-                  <li key={fieldKey}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectFieldFocus(fieldKey)}
-                      className={`w-full py-3 px-2.5 text-left flex items-start justify-between gap-3 rounded-xl transition-all duration-300 cursor-pointer ${
-                        isJustUpdated
-                          ? 'bg-[#EAF2EF] ring-2 ring-[#648F83]/50'
-                          : isCurrent
-                            ? 'bg-[#EFEAF6]'
-                            : 'hover:bg-[#F7F1E8]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#5C5363]">
-                          {idx + 1}. {t.fields[fieldKey].label}
-                        </p>
-                        <p
-                          className={`text-sm mt-0.5 truncate ${
-                            isFilled ? 'font-semibold text-[#302B33]' : 'text-[#5C5363]/75'
-                          }`}
-                        >
-                          {isFilled
-                            ? formatDisplayValue(fieldKey, value, language)
-                            : t.form.pendingLabel}
-                        </p>
-                      </div>
-                      {isFilled ? (
-                        <CheckCircle2
-                          className="w-5 h-5 text-[#648F83] shrink-0 mt-1"
-                          aria-label={t.form.completedLabel}
-                        />
-                      ) : (
-                        <span
-                          className={`text-xs font-semibold px-2 py-0.5 rounded-md shrink-0 mt-1 ${
-                            isCurrent
-                              ? 'bg-[#493451] text-[#FFFCF7]'
-                              : 'text-[#5C5363]'
-                          }`}
-                        >
-                          {isCurrent ? 'Active' : '—'}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+                  return (
+                    <li key={fieldKey}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectFieldFocus(fieldKey)}
+                        className={`w-full py-3 px-2.5 text-left flex items-start justify-between gap-3 rounded-xl transition-all duration-300 cursor-pointer ${
+                          isJustUpdated
+                            ? 'bg-[#EAF2EF] ring-2 ring-[#648F83]/50'
+                            : isCurrent
+                              ? 'bg-[#EFEAF6]'
+                              : 'hover:bg-[#F7F1E8]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#5C5363]">
+                            {idx + 1}. {t.fields[fieldKey].label}
+                          </p>
+                          <p
+                            className={`text-sm mt-0.5 truncate ${
+                              isFilled ? 'font-semibold text-[#302B33]' : 'text-[#5C5363]/75'
+                            }`}
+                          >
+                            {isFilled
+                              ? formatDisplayValue(fieldKey, value, language)
+                              : t.form.pendingLabel}
+                          </p>
+                        </div>
+                        {isFilled ? (
+                          <CheckCircle2
+                            className="w-5 h-5 text-[#648F83] shrink-0 mt-1"
+                            aria-label={t.form.completedLabel}
+                          />
+                        ) : (
+                          <span
+                            className={`text-xs font-semibold px-2 py-0.5 rounded-md shrink-0 mt-1 ${
+                              isCurrent
+                                ? 'bg-[#493451] text-[#FFFCF7]'
+                                : 'text-[#5C5363]'
+                            }`}
+                          >
+                            {isCurrent ? 'Active' : '—'}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {/* Unobtrusive Cross-Platform Demo Guide & Real Example Commands */}
           <section

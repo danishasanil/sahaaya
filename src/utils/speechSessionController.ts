@@ -216,9 +216,16 @@ export class SpeechSessionController {
     this.emit();
   }
 
-  public setLanguage(lang: LanguageCode) {
+  public setLanguage(
+    lang: LanguageCode,
+    options?: { preserveConversation?: boolean }
+  ) {
     if (this.lang === lang) return;
     this.lang = lang;
+    if (options?.preserveConversation) {
+      this.setSpeechLocale(BCP47_MAP[lang], { preserveConversation: true });
+      return;
+    }
     this.speechLocale = BCP47_MAP[lang];
     this.endConversation();
   }

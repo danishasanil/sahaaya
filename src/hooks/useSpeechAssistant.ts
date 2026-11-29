@@ -64,7 +64,8 @@ export function useSpeechAssistant(
   }, []);
 
   useEffect(() => {
-    controllerRef.current?.setLanguage(lang);
+    const active = Boolean(controllerRef.current?.getSnapshot().isConversationActive);
+    controllerRef.current?.setLanguage(lang, { preserveConversation: active });
   }, [lang]);
 
   useEffect(() => {

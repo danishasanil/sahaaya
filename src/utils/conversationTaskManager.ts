@@ -7,12 +7,23 @@ import {
 } from '../types/sahaaya';
 import {
   advanceTaskConversation,
+  buildAlarmSlotPrompt,
+  classifyPendingConfirmationReply,
+  extractCorrectionPayload,
   isAbandonmentOrCancelCommand,
+  normalizeConversationalUtterance,
+  parseMapsRefinement,
   parseNaturalCommand,
   parseWhatsAppEditCommand,
+  resolveConversationalTopic,
   transformWhatsAppDraft,
   WhatsAppEditCommand,
 } from './commandIntentEngine';
+import {
+  buildCalendarPrompt,
+  extractDateFromText,
+  extractTimeDetailsFromText,
+} from './calendarEngine';
 import { getRealUrlForTask, resolveDemoAppId } from './demoAppRegistry';
 import {
   buildDemoConfirmationPrompt,
@@ -20,7 +31,12 @@ import {
   createDemoSessionForTask,
   evaluatePendingTaskTurn,
 } from './demoExecutionEngine';
-import { buildDirectionsUrl } from './platformExecutor';
+import {
+  buildDirectionsUrl,
+  buildSearchUrl,
+  buildSpotifySearchUrl,
+  buildYouTubeSearchUrl,
+} from './platformExecutor';
 
 export interface LastTaskContext {
   task: AssistantTask;
@@ -62,19 +78,20 @@ export function isGenericContinuationRequest(rawInput: string): boolean {
   const text = rawInput.trim();
   const lower = text
     .toLowerCase()
+    .replace(/['’]/g, '')
     .replace(/[-_]+/g, ' ')
     .replace(/[.!?।]+$/g, '')
     .trim();
   if (!lower) return false;
 
   return (
-    /^(?:please\s+)?(?:continue|proceed|go ahead)(?:\s+with)?(?:\s+the)?\s+(?:browser\s+supported|supported|current|that|this)?\s*task(?:\s+please)?$/i.test(
-      lower
-    ) ||
-    /^(?:please\s+)?(?:continue|proceed|go ahead)\s+with\s+(?:the\s+|that\s+|this\s+)?(?:browser\s+supported\s+)?(?:task|action|one)(?:\s+please)?$/i.test(
+    /^(?:please\s+)?(?:lets\s+|let\s+us\s+)?(?:continue|proceed|go ahead)(?:\s+with)?(?:\s+the|\s+that|\s+this)?(?:\s+(?:browser\s+supported|supported|current|that|this))?\s*(?:task|action|one|option)?(?:\s+please)?$/i.test(
       lower
     ) ||
     /^(?:please\s+)?(?:do|continue|start)\s+(?:a\s+|the\s+)?browser\s+supported\s+task$/i.test(
+      lower
+    ) ||
+    /^(?:please\s+)?(?:try\s+that\s+instead|do\s+that(?:\s+instead)?|lets\s+do\s+that|let\s+us\s+do\s+that)$/i.test(
       lower
     ) ||
     /(?:ब्राउज़र\s*समर्थित\s*कार्य|इसी\s*कार्य)\s*(?:के\s*साथ\s*)?(?:आगे\s*बढ़ें|जारी\s*रखें)/.test(
@@ -134,6 +151,16 @@ function buildGenericContinuationResponse(
   }
 
   if (activeTask && activeTask.executionStatus === 'needs_info') {
+    if (activeTask.action === 'set_alarm') {
+      return {
+        replyText: buildAlarmSlotPrompt(
+          (activeTask.missingParameters.length > 0
+            ? activeTask.missingParameters
+            : ['time', 'date']) as Array<'time' | 'date'>,
+          lang
+        ),
+      };
+    }
     const missing = activeTask.missingParameters.join(', ') || 'more details';
     return {
       replyText:
@@ -146,6 +173,16 @@ function buildGenericContinuationResponse(
   }
 
   if (activeTask && activeTask.executionStatus === 'unavailable_on_web') {
+    if (activeTask.action === 'set_alarm') {
+      return {
+        replyText:
+          lang === 'hi'
+            ? 'ज़रूर। क्या मैं इसके बजाय कैलेंडर रिमाइंडर बना दूँ?'
+            : lang === 'kn'
+              ? 'ಖಂಡಿತ. ನಾನು ಇದಕ್ಕೆ ಬದಲಾಗಿ ಕ್ಯಾಲೆಂಡರ್ ರಿಮೈಂಡರ್ ಸೇರಿಸಲೇ?'
+              : 'Sure. Would you like me to create a calendar reminder instead?',
+      };
+    }
     const appLabel = activeTask.application || 'that app';
     return {
       replyText:
@@ -308,9 +345,10 @@ export function parseContextualFollowUp(
     /\b(?:open|play|show(?:\s+me)?|select|choose)\s+(?:the\s+)?(?:first|second|third|1st|2nd|3rd)\s+(?:video|result|option|track|song|place|link)\b/i.test(
       lower
     ) ||
-    /^(?:play|open|show)\s+(?:that|it|this|this\s+one|the\s+video|the\s+song)[.!?]*$/i.test(
+    /^(?:play|open|show|go\s+back\s+to)\s+(?:that|it|this|this\s+one|the\s+video|the\s+song|the\s+previous\s+one|previous\s+one)[.!?]*$/i.test(
       lower
     ) ||
+    /^(?:the\s+)?previous\s+one[.!?]*$/i.test(lower) ||
     /(?:पहला|दूसरा|तीसरा)\s*(?:वीडियो|परिणाम|गाना)|(?:ಮೊದಲ|ಎರಡನೇ|ಮೂರನೇ)\s*(?:ವೀಡಿಯೊ|ಫಲಿತಾಂಶ|ಹಾಡು)/.test(
       text
     );
@@ -767,6 +805,91 @@ export function resolveTaskContextTurn(
     };
   }
 
+  // 3b. Active Search/Maps refinement or correction while awaiting confirmation (when reply is not yes/no)
+  if (
+    activeTask &&
+    activeTask.executionStatus === 'awaiting_confirmation' &&
+    classifyPendingConfirmationReply(cleaned) === null &&
+    !/^(?:edit|change|modify|update|rewrite)(?:\s+it)?[.!?।]*$/i.test(cleaned)
+  ) {
+    if (activeTask.application === 'Google Maps' || activeTask.requiresLocation) {
+      const mapsPreTurn = parseMapsRefinement(cleaned, activeTask, lang);
+      if (mapsPreTurn.matched) {
+        return {
+          outcome: 'advanced_needs_info',
+          task: mapsPreTurn.task,
+          session: createDemoSessionForTask(mapsPreTurn.task, mode, lang),
+          replyText: mapsPreTurn.replyText,
+          executeImmediately: mapsPreTurn.shouldExecuteNow,
+        };
+      }
+    }
+    if (activeTask.intent === 'search') {
+      const preCorrection = extractCorrectionPayload(cleaned);
+      if (
+        preCorrection &&
+        !/^(?:open|launch|start|set|send|prepare|calculate|schedule|remind|book|order|download|install|speak|switch)\b/i.test(
+          preCorrection
+        )
+      ) {
+        let nextQuery = preCorrection.replace(/^(?:for|to|about)\s+/i, '').trim();
+        const wasRecipe =
+          activeTask.topicContext?.domain === 'recipe' ||
+          /\brecipes?\b/i.test(activeTask.rawInstruction);
+        if (wasRecipe && !/\brecipes?\b/i.test(nextQuery)) {
+          nextQuery = `${nextQuery} recipes`;
+        }
+        const isYouTube =
+          activeTask.application === 'YouTube' ||
+          activeTask.action === 'search_youtube';
+        const isSpotify =
+          activeTask.application === 'Spotify' ||
+          activeTask.action === 'search_spotify';
+        const isMaps = activeTask.application === 'Google Maps';
+        const keptLoc = isMaps ? activeTask.locationContext?.location || null : null;
+        const fullQuery =
+          isMaps && keptLoc && !/\b(?:near|in|at|around)\b/i.test(nextQuery)
+            ? `${nextQuery} near ${keptLoc}`
+            : nextQuery;
+        const correctedTask: AssistantTask = {
+          ...activeTask,
+          rawInstruction: cleaned,
+          target: fullQuery,
+          searchQuery: fullQuery,
+          locationContext: isMaps
+            ? { businessOrCategory: nextQuery, location: keptLoc }
+            : activeTask.locationContext,
+          requiresLocation: isMaps && !keptLoc ? Boolean(activeTask.requiresLocation) : false,
+          externalUrl: isYouTube
+            ? buildYouTubeSearchUrl(fullQuery)
+            : isSpotify
+              ? buildSpotifySearchUrl(fullQuery)
+              : buildSearchUrl(fullQuery, isMaps, null),
+          externalLabel: isYouTube
+            ? `Search "${fullQuery}" on YouTube`
+            : isSpotify
+              ? `Search "${fullQuery}" on Spotify`
+              : isMaps
+                ? `Search "${fullQuery}" on Google Maps`
+                : `Search "${fullQuery}" on Google`,
+          executionStatus: 'awaiting_confirmation',
+        };
+        return {
+          outcome: 'advanced_needs_info',
+          task: correctedTask,
+          session: createDemoSessionForTask(correctedTask, mode, lang),
+          replyText:
+            lang === 'hi'
+              ? `ठीक है, मैं "${fullQuery}" खोज रही हूँ।`
+              : lang === 'kn'
+                ? `ಸರಿ, "${fullQuery}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+                : `Got it—searching for "${fullQuery}".`,
+          executeImmediately: !correctedTask.requiresLocation,
+        };
+      }
+    }
+  }
+
   // 4. Pending confirmation turn ("Yes, please open", "No, cancel", etc.)
   const pendingTurn = evaluatePendingTaskTurn(
     cleaned,
@@ -803,19 +926,246 @@ export function resolveTaskContextTurn(
     };
   }
 
-  // 5. Incomplete task awaiting missing info (e.g. recipient, message body, education level, calendar date/time/title)
-  if (activeTask && activeTask.executionStatus === 'needs_info') {
+  // 4b. Alarm -> Calendar reminder offer follow-up ("Yes" / "Yes, do that." / "Add reminder" / "No")
+  const alarmOffersReminderFromNeedsInfo =
+    activeTask?.action === 'set_alarm' &&
+    activeTask.executionStatus === 'needs_info' &&
+    /\b(?:do\s+that|reminder(?:\s+instead)?)\b|रिमाइंडर|ರಿಮೈಂಡರ್/i.test(cleaned);
+  if (
+    activeTask &&
+    activeTask.action === 'set_alarm' &&
+    (activeTask.executionStatus === 'unavailable_on_web' || alarmOffersReminderFromNeedsInfo)
+  ) {
+    const normalizedAlarmReply = cleaned
+      .toLowerCase()
+      .replace(/[.!?।]+$/g, '')
+      .trim();
+    const isDirectReminderAccept =
+      classifyPendingConfirmationReply(cleaned) === 'confirm' ||
+      /^(?:(?:yes|yeah|sure|ok|okay)[,\s]+)?(?:please\s+)?(?:(?:add|create|set|make)\s+)?(?:a\s+)?(?:calendar\s+)?reminder(?:\s+instead)?$/i.test(
+        normalizedAlarmReply
+      ) ||
+      /^(?:हाँ[,\s]+)?(?:कैलेंडर\s*)?रिमाइंडर\s*(?:जोड़(?:ो|ें|ना)|लगा(?:ओ|एँ)|बना(?:ओ|एँ))(?:\s+दो|दें|दीजिए)?$/.test(
+        cleaned.trim()
+      ) ||
+      /^(?:ಹೌದು[,\s]+)?(?:ಕ್ಯಾಲೆಂಡರ್\s*)?ರಿಮೈಂಡರ್\s*(?:ಸೇರಿಸಿ|ಮಾಡಿ|ಹಾಕಿ)$/.test(
+        cleaned.trim()
+      );
+
+    const declinedReminder =
+      classifyPendingConfirmationReply(cleaned) === 'cancel';
+
     const maybeNewCmd = parseNaturalCommand(cleaned, lang);
-    const isExplicitNewCommand =
+    const isSubstantiveNewCommand =
+      !isDirectReminderAccept &&
+      !declinedReminder &&
       maybeNewCmd.matched &&
       maybeNewCmd.task &&
-      maybeNewCmd.task.intent !== 'general_conversation';
+      (maybeNewCmd.task.intent !== 'general_conversation' ||
+        maybeNewCmd.task.action !== 'polite_ack');
 
-    if (isExplicitNewCommand || isLikelyUnrelatedQuestion(cleaned)) {
-      return {
-        outcome: 'pass_to_new_command',
-        abandonedPrevious: true,
-      };
+    if (!isSubstantiveNewCommand) {
+      if (declinedReminder) {
+        const cancelledAlarm: AssistantTask = {
+          ...activeTask,
+          executionStatus: 'cancelled',
+        };
+        return {
+          outcome: 'cancelled_pending',
+          task: cancelledAlarm,
+          session: null,
+          replyText:
+            lang === 'hi'
+              ? 'ठीक है, कोई रिमाइंडर नहीं जोड़ा गया। बताइए आगे क्या करना है?'
+              : lang === 'kn'
+                ? 'ಸರಿ, ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇರಿಸಲಾಗಿಲ್ಲ. ಮುಂದೆ ಏನು ಮಾಡಬೇಕು?'
+                : 'Okay, I did not add a reminder. What would you like to do next?',
+        };
+      }
+
+      if (isDirectReminderAccept) {
+        const draftDate = activeTask.alarmDraft?.date || null;
+        const draftDateLabel = activeTask.alarmDraft?.dateLabel || draftDate;
+        const draftTime = activeTask.alarmDraft?.time || null;
+        const missingSlots: Array<'date' | 'time'> = [];
+        if (!draftDate) missingSlots.push('date');
+        if (!draftTime) missingSlots.push('time');
+
+        const reminderTitle = 'Alarm Reminder (Not a native phone alarm)';
+        const reminderTask: AssistantTask = {
+          id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          rawInstruction: activeTask.rawInstruction,
+          normalizedInstruction: activeTask.normalizedInstruction,
+          intent: 'app_launch',
+          application: 'Calendar',
+          action: 'add_calendar_event',
+          target: reminderTitle,
+          messageContent: null,
+          calendarDraft: {
+            subAction: 'add_event',
+            title: reminderTitle,
+            date: draftDate,
+            dateLabel: draftDateLabel,
+            time: draftTime,
+            needsTitle: false,
+          },
+          requiredParameters: ['date', 'time'],
+          missingParameters: missingSlots,
+          confirmationRequired: false,
+          executionStatus: missingSlots.length === 0 ? 'ready' : 'needs_info',
+          capabilityNote:
+            'Browser Calendar reminder created after your confirmation (not a native phone alarm).',
+        };
+
+        const promptText =
+          missingSlots.length > 0
+            ? buildCalendarPrompt(
+                {
+                  matched: true,
+                  subAction: 'add_event',
+                  title: reminderTitle,
+                  date: draftDate,
+                  dateLabel: draftDateLabel,
+                  time: draftTime,
+                  needsTitle: false,
+                  missingSlots,
+                },
+                lang
+              )
+            : lang === 'hi'
+              ? `कैलेंडर रिमाइंडर जोड़ रही हूँ (${draftDateLabel}, ${draftTime})।`
+              : lang === 'kn'
+                ? `ಕ್ಯಾಲೆಂಡರ್ ರಿಮೈಂಡರ್ ಸೇರಿಸುತ್ತಿದ್ದೇನೆ (${draftDateLabel}, ${draftTime}).`
+                : `Adding a Calendar reminder for ${draftDateLabel} at ${draftTime} (not a phone alarm).`;
+
+        return {
+          outcome: 'advanced_needs_info',
+          task: reminderTask,
+          session: createDemoSessionForTask(reminderTask, mode, lang),
+          replyText: promptText,
+          executeImmediately: missingSlots.length === 0,
+        };
+      }
+    }
+  }
+
+  // 4c. Alarm slot editing ("Actually, change it.")
+  if (
+    activeTask &&
+    activeTask.action === 'set_alarm' &&
+    /^(?:(?:actually|wait)[,\s]+)?(?:change|edit|update)\s+(?:it|that|the\s+time|the\s+date)[.!?।]*$/i.test(
+      cleaned
+    )
+  ) {
+    const resetAlarm: AssistantTask = {
+      ...activeTask,
+      alarmDraft: { date: null, dateLabel: null, time: null, period: null },
+      missingParameters: ['time', 'date'],
+      executionStatus: 'needs_info',
+    };
+    return {
+      outcome: 'advanced_needs_info',
+      task: resetAlarm,
+      session: null,
+      executeImmediately: false,
+      replyText:
+        lang === 'hi'
+          ? 'ठीक है, आप किस समय और किस दिन के लिए अलार्म या रिमाइंडर चाहते हैं?'
+          : lang === 'kn'
+            ? 'ಸರಿ, ಯಾವ ಸಮಯ ಮತ್ತು ದಿನಾಂಕಕ್ಕೆ ಬದಲಾಯಿಸಬೇಕು?'
+            : 'Sure, what time and date would you like instead?',
+    };
+  }
+
+  // 5. Incomplete task awaiting missing info (e.g. recipient, message body, alarm time/date, education level, calendar date/time/title)
+  if (activeTask && activeTask.executionStatus === 'needs_info') {
+    const maybeNewCmd = parseNaturalCommand(cleaned, lang);
+    const waitingForMessageBody =
+      activeTask.intent === 'messaging' &&
+      Boolean(activeTask.target) &&
+      activeTask.missingParameters.includes('messageContent');
+    const waitingForAlarmSlot = activeTask.action === 'set_alarm';
+
+    if (waitingForMessageBody) {
+      // Natural message content ("Can you get me a packet of chips?", "Please buy milk.") must fill messageContent
+      // unless the user gives an explicit app/tool switch command or an explicit pivot marker ("Actually, ...").
+      const t = maybeNewCmd.task;
+      const hasExplicitTopicSwitchPrefix =
+        /^(?:actually|instead|never\s*mind|forget\s+that|wait|दरअसल|इसके\s+बजाय|ಬದಲಾಗಿ)[,\s]+/i.test(
+          cleaned
+        );
+      const isExplicitSwitchCommand =
+        Boolean(maybeNewCmd.matched && t) &&
+        (t!.intent === 'navigation' ||
+          t!.intent === 'application_task' ||
+          t!.intent === 'screen_assistance' ||
+          t!.intent === 'SET_ALARM' ||
+          t!.action === 'set_alarm' ||
+          t!.action === 'switch_language' ||
+          t!.action === 'find_app_store' ||
+          t!.action === 'open_booking_destination' ||
+          t!.intent === 'messaging' ||
+          (hasExplicitTopicSwitchPrefix &&
+            (t!.intent === 'search' ||
+              t!.intent === 'app_launch' ||
+              t!.intent === 'general_conversation')) ||
+          (t!.intent !== 'unknown_app' &&
+            t!.intent !== 'general_conversation' &&
+            [
+              'YouTube',
+              'Google Maps',
+              'Google Search',
+              'Chrome',
+              'Spotify',
+              'Calculator',
+              'Calendar',
+              'Clock / Alarm',
+              'Settings',
+              'Camera',
+            ].includes(t!.application || '')));
+
+      if (isExplicitSwitchCommand) {
+        return {
+          outcome: 'pass_to_new_command',
+          abandonedPrevious: true,
+        };
+      }
+    } else if (waitingForAlarmSlot) {
+      const hasTimeAnswer = Boolean(
+        extractTimeDetailsFromText(cleaned, {
+          allowPeriodOnlyFallback: false,
+          allowBareHour: activeTask.missingParameters.includes('time'),
+        }).time24
+      );
+      const hasDateAnswer = Boolean(extractDateFromText(cleaned).date);
+      const isExplicitNewCommand =
+        !hasTimeAnswer &&
+        !hasDateAnswer &&
+        maybeNewCmd.matched &&
+        maybeNewCmd.task &&
+        maybeNewCmd.task.intent !== 'general_conversation';
+
+      if (
+        isExplicitNewCommand ||
+        (!hasTimeAnswer && !hasDateAnswer && isLikelyUnrelatedQuestion(cleaned))
+      ) {
+        return {
+          outcome: 'pass_to_new_command',
+          abandonedPrevious: true,
+        };
+      }
+    } else {
+      const isExplicitNewCommand =
+        maybeNewCmd.matched &&
+        maybeNewCmd.task &&
+        maybeNewCmd.task.intent !== 'general_conversation';
+
+      if (isExplicitNewCommand || isLikelyUnrelatedQuestion(cleaned)) {
+        return {
+          outcome: 'pass_to_new_command',
+          abandonedPrevious: true,
+        };
+      }
     }
 
     const advanced = advanceTaskConversation(activeTask, cleaned, lang);
@@ -831,12 +1181,46 @@ export function resolveTaskContextTurn(
     return {
       outcome: 'advanced_needs_info',
       task: advanced.task,
-      session: createDemoSessionForTask(advanced.task, mode, lang),
+      session:
+        advanced.task.executionStatus === 'unavailable_on_web'
+          ? null
+          : createDemoSessionForTask(advanced.task, mode, lang),
       replyText: advanced.replyText,
       executeImmediately:
         advanced.task.application === 'Calendar' &&
         advanced.task.executionStatus === 'ready',
     };
+  }
+
+  // 5b. Active multi-turn general conversational topic (e.g., Interview prep -> "It's for an AI internship.")
+  if (
+    activeTask &&
+    activeTask.intent === 'general_conversation' &&
+    activeTask.topicContext
+  ) {
+    const maybeOtherCmd = parseNaturalCommand(cleaned, lang);
+    const shouldSwitchOutOfTopic =
+      Boolean(maybeOtherCmd.matched && maybeOtherCmd.task) &&
+      (maybeOtherCmd.task!.intent !== 'general_conversation' ||
+        maybeOtherCmd.task!.action === 'switch_language');
+
+    if (!shouldSwitchOutOfTopic) {
+      const topicTurn = resolveConversationalTopic(
+        cleaned,
+        normalizeConversationalUtterance(cleaned),
+        lang,
+        activeTask.topicContext
+      );
+      if (topicTurn && topicTurn.task) {
+        return {
+          outcome: 'advanced_needs_info',
+          task: topicTurn.task,
+          session: null,
+          replyText: topicTurn.replyText,
+          executeImmediately: false,
+        };
+      }
+    }
   }
 
   // 6. Contextual follow-ups ("Give me the link.", "Open the first video.", "Show me the second result.", etc.)
@@ -846,6 +1230,119 @@ export function resolveTaskContextTurn(
       outcome: 'contextual_follow_up',
       result: followUp,
     };
+  }
+
+  // 6a. Mid-conversation Search correction ("No, I mean chicken curry." after a prior/pending search)
+  const searchSourceTask =
+    activeTask && activeTask.intent === 'search' && activeTask.executionStatus !== 'needs_info'
+      ? activeTask
+      : !activeTask && lastContext && lastContext.task.intent === 'search'
+        ? lastContext.task
+        : null;
+  if (searchSourceTask) {
+    const correctionBody = extractCorrectionPayload(cleaned);
+    if (
+      correctionBody &&
+      !/^(?:open|launch|start|set|send|prepare|calculate|schedule|remind|book|order|download|install|speak|switch)\b/i.test(
+        correctionBody
+      )
+    ) {
+      let nextQuery = correctionBody
+        .replace(/^(?:for|to|about)\s+/i, '')
+        .trim();
+      const wasRecipe =
+        searchSourceTask.topicContext?.domain === 'recipe' ||
+        /\brecipes?\b/i.test(searchSourceTask.rawInstruction);
+      if (wasRecipe && !/\brecipes?\b/i.test(nextQuery)) {
+        nextQuery = `${nextQuery} recipes`;
+      }
+      const isYouTube =
+        searchSourceTask.application === 'YouTube' ||
+        searchSourceTask.action === 'search_youtube';
+      const isSpotify =
+        searchSourceTask.application === 'Spotify' ||
+        searchSourceTask.action === 'search_spotify';
+      const isMaps = searchSourceTask.application === 'Google Maps';
+      const keptLoc = isMaps ? searchSourceTask.locationContext?.location || null : null;
+      const fullQuery =
+        isMaps && keptLoc && !/\b(?:near|in|at|around)\b/i.test(nextQuery)
+          ? `${nextQuery} near ${keptLoc}`
+          : nextQuery;
+      const correctedTask: AssistantTask = {
+        ...searchSourceTask,
+        rawInstruction: cleaned,
+        target: fullQuery,
+        searchQuery: fullQuery,
+        locationContext: isMaps
+          ? { businessOrCategory: nextQuery, location: keptLoc }
+          : searchSourceTask.locationContext,
+        requiresLocation: isMaps && !keptLoc ? Boolean(searchSourceTask.requiresLocation) : false,
+        externalUrl: isYouTube
+          ? buildYouTubeSearchUrl(fullQuery)
+          : isSpotify
+            ? buildSpotifySearchUrl(fullQuery)
+            : buildSearchUrl(fullQuery, isMaps, null),
+        externalLabel: isYouTube
+          ? `Search "${fullQuery}" on YouTube`
+          : isSpotify
+            ? `Search "${fullQuery}" on Spotify`
+            : isMaps
+              ? `Search "${fullQuery}" on Google Maps`
+              : `Search "${fullQuery}" on Google`,
+        executionStatus: 'awaiting_confirmation',
+      };
+      return {
+        outcome: 'advanced_needs_info',
+        task: correctedTask,
+        session: createDemoSessionForTask(correctedTask, mode, lang),
+        replyText:
+          lang === 'hi'
+            ? `ठीक है, मैं "${fullQuery}" खोज रही हूँ।`
+            : lang === 'kn'
+              ? `ಸರಿ, "${fullQuery}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+              : `Got it—searching for "${fullQuery}".`,
+        executeImmediately: !correctedTask.requiresLocation,
+      };
+    }
+  }
+
+  // 6b. Structured Google Maps refinement & location updates
+  const mapsSourceTask =
+    activeTask &&
+    (activeTask.application === 'Google Maps' ||
+      (activeTask.intent === 'search' &&
+        activeTask.executionStatus === 'requires_permission'))
+      ? activeTask
+      : !activeTask && lastContext && lastContext.task.application === 'Google Maps'
+        ? lastContext.task
+        : null;
+
+  if (mapsSourceTask) {
+    const maybeOtherCmd = parseNaturalCommand(cleaned, lang);
+    const isExplicitNonMapsAppSwitch =
+      maybeOtherCmd.matched &&
+      maybeOtherCmd.task &&
+      maybeOtherCmd.task.intent !== 'general_conversation' &&
+      maybeOtherCmd.task.intent !== 'unknown_app' &&
+      maybeOtherCmd.task.application !== 'Google Maps' &&
+      !(
+        maybeOtherCmd.task.application === 'Google Search' &&
+        /\b(?:instead|specifically|near|in|at|around|somewhere)\b/i.test(cleaned) &&
+        !/\bgoogle\b/i.test(cleaned)
+      );
+
+    if (!isExplicitNonMapsAppSwitch) {
+      const mapsRefined = parseMapsRefinement(cleaned, mapsSourceTask, lang);
+      if (mapsRefined.matched) {
+        return {
+          outcome: 'advanced_needs_info',
+          task: mapsRefined.task,
+          session: createDemoSessionForTask(mapsRefined.task, mode, lang),
+          replyText: mapsRefined.replyText,
+          executeImmediately: mapsRefined.shouldExecuteNow,
+        };
+      }
+    }
   }
 
   // 7. Guard: conversational correction in general mode ("No, it's not correct, my name is...")

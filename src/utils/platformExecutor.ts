@@ -14,7 +14,7 @@ import {
 
 export type GeolocationResult =
   | { latitude: number; longitude: number }
-  | { error: 'denied' | 'unavailable' };
+  | { error: 'denied' | 'unavailable' | 'timeout' };
 
 export interface PlatformExecutionAdapter {
   openExternalUrl: (url: string) => boolean;
@@ -101,6 +101,8 @@ export function createBrowserExecutionAdapter(): PlatformExecutionAdapter {
           (err) => {
             if (err && err.code === 1) {
               resolve({ error: 'denied' });
+            } else if (err && err.code === 3) {
+              resolve({ error: 'timeout' });
             } else {
               resolve({ error: 'unavailable' });
             }
@@ -157,6 +159,12 @@ export function buildSpotifySearchUrl(query: string): string {
   return `https://open.spotify.com/search/${encodeURIComponent(query.trim())}`;
 }
 
+export function buildPlayStoreSearchUrl(appName: string): string {
+  return `https://play.google.com/store/search?q=${encodeURIComponent(
+    appName.trim()
+  )}&c=apps`;
+}
+
 export function buildDirectionsUrl(
   destination: string,
   coords?: { latitude: number; longitude: number } | null
@@ -191,20 +199,20 @@ function buildNativeOnlyReply(
 ): string {
   if (lang === 'hi') {
     if (isUnknown) {
-      return `"${appName}" वेब ब्राउज़र में समर्थित नहीं है और सहाय यहाँ बाहरी फ़ोन ऐप नहीं खोल सकता। इसके बजाय आप मुझे Google पर "${appName}" खोजने के लिए कह सकते हैं।`;
+      return `"${appName}" वेब ब्राउज़र में सीधे नहीं खुल सकता, लेकिन मैं Google पर "${appName}" या उसका आधिकारिक स्टोर पेज खोज सकती हूँ। क्या आप खोज खोलना चाहेंगे?`;
     }
-    return `${appName} एक डिवाइस सुविधा है जिसे वेब ब्राउज़र से नहीं खोला जा सकता। आप इसे अपने फ़ोन या कंप्यूटर के मुख्य मेनू से सीधे खोल सकते हैं।`;
+    return `${appName} एक डिवाइस सुविधा है जिसे वेब ब्राउज़र से नहीं खोला जा सकता। आप इसे अपने फ़ोन के मुख्य मेनू से खोल सकते हैं, या किसी दूसरे काम में मेरी मदद ले सकते हैं।`;
   }
   if (lang === 'kn') {
     if (isUnknown) {
-      return `"${appName}" ಈ ವೆಬ್ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ ಮತ್ತು ಸಹಾಯ ಇತರ ಫೋನ್ ಆ್ಯಪ್‌ಗಳನ್ನು ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. ಬದಲಾಗಿ ನೀವು Google ನಲ್ಲಿ "${appName}" ಹುಡುಕಲು ಹೇಳಬಹುದು.`;
+      return `"${appName}" ವೆಬ್ ಬ್ರೌಸರ್‌ನಿಂದ ನೇರವಾಗಿ ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ, ಆದರೆ Google ನಲ್ಲಿ "${appName}" ಅಥವಾ ಅದರ ಅಧಿಕೃತ ಪುಟವನ್ನು ಹುಡುಕಬಹುದು. ನಾನು ಹುಡುಕಾಟ ತೆರೆಯಲೇ?`;
     }
-    return `${appName} ಸಾಧನದ ಆಂತರಿಕ ಸೌಲಭ್ಯವಾಗಿದ್ದು ವೆಬ್ ಬ್ರೌಸರ್‌ನಿಂದ ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸಾಧನದ ಮೆನುವಿನಿಂದ ನೇರವಾಗಿ ತೆರೆಯಿರಿ.`;
+    return `${appName} ಸಾಧನದ ಆಂತರಿಕ ಸೌಲಭ್ಯವಾಗಿದ್ದು ವೆಬ್ ಬ್ರೌಸರ್‌ನಿಂದ ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸಾಧನದ ಮೆನುವಿನಿಂದ ತೆರೆಯಿರಿ.`;
   }
   if (isUnknown) {
-    return `"${appName}" cannot be opened as a mobile app from a web browser. As an alternative, you can ask me to search for "${appName}" on Google.`;
+    return `"${appName}" cannot be launched directly as a phone app from a browser, but I can search Google or find its official website and store listing for you.`;
   }
-  return `${appName} is a device-level feature that web browsers cannot open directly. Please open ${appName} from your device menu, or ask me a browser-supported task.`;
+  return `${appName} is a device-level feature that web browsers cannot open directly. Please open ${appName} from your phone's menu, or ask me for another task.`;
 }
 
 export function prepareTaskForPlatform(
@@ -356,6 +364,38 @@ export function prepareTaskForPlatform(
 
   if (task.intent === 'search') {
     const query = task.target || '';
+    if (task.action === 'find_app_store' && query) {
+      const storeUrl = task.externalUrl || buildPlayStoreSearchUrl(query);
+      return {
+        task: {
+          ...task,
+          requiresLocation: false,
+          locationStatus: 'not_needed',
+          externalUrl: storeUrl,
+          externalLabel: `Open "${query}" in Google Play Store`,
+          capabilityNote:
+            'Opens the official Google Play Store listing. Sahaaya never downloads or installs apps automatically.',
+        },
+      };
+    }
+
+    if (task.action === 'open_booking_destination' && query) {
+      const bookingUrl = task.externalUrl || buildSearchUrl(query, false);
+      return {
+        task: {
+          ...task,
+          requiresLocation: false,
+          locationStatus: 'not_needed',
+          confirmationRequired: true,
+          executionStatus: 'awaiting_confirmation',
+          externalUrl: bookingUrl,
+          externalLabel: task.externalLabel || `Open ${task.application || 'Official Site'}`,
+          capabilityNote:
+            'Opens the official destination. Signing in, choosing options, and completing payment require your direct participation.',
+        },
+      };
+    }
+
     const isYouTubeSearch =
       task.application === 'YouTube' || task.action === 'search_youtube';
     const isSpotifySearch =
@@ -383,10 +423,10 @@ export function prepareTaskForPlatform(
             : buildSearchUrl(query, useMaps, null);
       const replyOverride = requiresLocation
         ? lang === 'hi'
-          ? `मैंने "${query}" खोजने की तैयारी की है। आगे बढ़ने पर मैं नज़दीकी परिणाम दिखाने के लिए आपके ब्राउज़र से स्थान (Location) की अनुमति माँगूँगा। क्या आप आगे बढ़ना चाहते हैं?`
+          ? `नज़दीकी "${query}" खोजने के लिए मुझे आपके स्थान (Location) की अनुमति चाहिए। साझा करने के लिए हाँ कहें, या अपने शहर या इलाके का नाम बताएँ।`
           : lang === 'kn'
-            ? `"${query}" ಹುಡುಕಲು ಸಿದ್ಧವಾಗಿದೆ. ಮುಂದುವರಿದರೆ ಹತ್ತಿರದ ಫಲಿತಾಂಶ ತೋರಿಸಲು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಿಂದ ಸ್ಥಳ (Location) ಅನುಮತಿ ಕೇಳಲಾಗುತ್ತದೆ. ಮುಂದುವರಿಯೋಣವೇ?`
-            : `I prepared a search for "${query}". If you continue, I will request your browser location permission to open nearby results on Google Maps. Would you like to continue?`
+            ? `ಹತ್ತಿರದ "${query}" ಹುಡುಕಲು ನನಗೆ ನಿಮ್ಮ ಸ್ಥಳದ ಅನುಮತಿ ಬೇಕಾಗುತ್ತದೆ. ಸ್ಥಳ ಹಂಚಿಕೊಳ್ಳಲು ಹೌದು ಹೇಳಿ, ಅಥವಾ ನಿಮ್ಮ ನಗರ ಅಥವಾ ಪ್ರದೇಶವನ್ನು ತಿಳಿಸಿ.`
+            : `I'll need your location to find nearby "${query}". Say Yes to share your location, or tell me your city or area.`
         : undefined;
 
       return {
@@ -461,10 +501,10 @@ export async function executeConfirmedTask(
       },
       replyText:
         lang === 'hi'
-          ? 'यह वेब ब्राउज़र डेमो आपके फ़ोन का असली सिस्टम अलार्म सीधे सेट नहीं कर सकता (इसके लिए भविष्य में Android डिवाइस एकीकरण की आवश्यकता होगी)। विकल्प के रूप में, आप चाहें तो मैं इसे सहाय के स्थानीय डेमो कैलेंडर में एक रिमाइंडर के रूप में जोड़ सकता हूँ।'
+          ? 'मैं इस ब्राउज़र से फ़ोन का अलार्म सेट नहीं कर सकता (Android Clock एकीकरण चाहिए)। क्या मैं इसके बजाय कैलेंडर रिमाइंडर जोड़ दूँ?'
           : lang === 'kn'
-            ? 'ಈ ವೆಬ್ ಬ್ರೌಸರ್ ಡೆಮೊ ನಿಮ್ಮ ಫೋನ್‌ನ ನಿಜವಾದ ಸಿಸ್ಟಮ್ ಅಲಾರಂ ಅನ್ನು ನೇರವಾಗಿ ಇಡಲು ಸಾಧ್ಯವಿಲ್ಲ (ಇದಕ್ಕೆ ಭವಿಷ್ಯದ Android ಸಾಧನ ಏಕೀಕರಣ ಅಗತ್ಯವಿದೆ). ಪರ್ಯಾಯವಾಗಿ, ನೀವು ಬಯಸಿದರೆ ನಾನು ಇದನ್ನು ಸಹಾಯದ ಸ್ಥಳೀಯ ಡೆಮೊ ಕ್ಯಾಲೆಂಡರ್‌ನಲ್ಲಿ ರಿಮೈಂಡರ್ ಆಗಿ ಸೇರಿಸಬಲ್ಲೆ.'
-            : 'This browser demo cannot directly set your phone’s system alarm—that requires future native Android Clock integration. As an alternative, I can add a local reminder in Sahaaya’s Demo Calendar if you would like, without setting a real phone alarm.',
+            ? 'ಈ ಬ್ರೌಸರ್‌ನಿಂದ ಫೋನ್ ಅಲಾರಾಂ ಇಡಲು ಸಾಧ್ಯವಿಲ್ಲ (Android Clock ಏಕೀಕರಣ ಅಗತ್ಯವಿದೆ). ಬದಲಾಗಿ ನಾನು ಕ್ಯಾಲೆಂಡರ್ ರಿಮೈಂಡರ್ ಸೇರಿಸಲೇ?'
+            : "I can't set a phone alarm from this browser (needs Android Clock). Would you like a Calendar reminder instead?",
     };
   }
 
@@ -530,21 +570,21 @@ export async function executeConfirmedTask(
       },
       replyText: isYouTubeVideo
         ? lang === 'hi'
-          ? `मैंने नए ब्राउज़र टैब में YouTube पर "${task.target}" खोज परिणाम खोल दिए हैं।`
+          ? `YouTube पर "${task.target}" खोल रही हूँ।`
           : lang === 'kn'
-            ? `ಹೊಸ ಬ್ರೌಸರ್ ಟ್ಯಾಬ್‌ನಲ್ಲಿ YouTube ನಲ್ಲಿ "${task.target}" ಹುಡುಕಾಟ ಫಲಿತಾಂಶ ತೆರೆದಿದ್ದೇನೆ.`
-            : `I opened YouTube results for "${task.target}" in a new browser tab.`
+            ? `YouTube ನಲ್ಲಿ "${task.target}" ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
+            : `Opening YouTube search results for "${task.target}".`
         : isSpotifyMusic
           ? lang === 'hi'
-            ? `मैंने नए ब्राउज़र टैब में Spotify पर "${task.target}" खोल दिया है।`
+            ? `Spotify पर "${task.target}" खोल रही हूँ।`
             : lang === 'kn'
-              ? `ಹೊಸ ಬ್ರೌಸರ್ ಟ್ಯಾಬ್‌ನಲ್ಲಿ Spotify ನಲ್ಲಿ "${task.target}" ತೆರೆದಿದ್ದೇನೆ.`
-              : `I opened Spotify search results for "${task.target}" in a new browser tab.`
+              ? `Spotify ನಲ್ಲಿ "${task.target}" ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
+              : `Opening Spotify results for "${task.target}".`
           : lang === 'hi'
-            ? `मैंने नए ब्राउज़र टैब में आधिकारिक ${appName} वेबसाइट खोल दी है (यह फ़ोन का नेटिव ऐप नहीं है)। यदि टैब न दिखे, तो स्क्रीन पर दिए लिंक बटन का उपयोग करें।`
+            ? `आधिकारिक ${appName} वेबसाइट खोल रही हूँ (नेटिव मोबाइल ऐप नहीं)।`
             : lang === 'kn'
-              ? `ನಾನು ಹೊಸ ಬ್ರೌಸರ್ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ಅಧಿಕೃತ ${appName} ವೆಬ್‌ಸೈಟ್ ತೆರೆದಿದ್ದೇನೆ (ಇದು ಫೋನ್‌ನ ನೇಟಿವ್ ಆ್ಯಪ್ ಅಲ್ಲ). ಟ್ಯಾಬ್ ಕಾಣದಿದ್ದರೆ ಪರದೆಯ ಮೇಲಿನ ಲಿಂಕ್ ಬಟನ್ ಬಳಸಿ.`
-              : `I opened the official ${appName} website in a new browser tab (not a native mobile app). You can also tap the link button on screen anytime.`,
+              ? `ಅಧಿಕೃತ ${appName} ವೆಬ್‌ಸೈಟ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ (ನೇಟಿವ್ ಮೊಬೈಲ್ ಆ್ಯಪ್ ಅಲ್ಲ).`
+              : `Opening the official ${appName} website (not a native mobile app).`,
     };
   }
 
@@ -563,6 +603,52 @@ export async function executeConfirmedTask(
       };
     }
 
+    if (task.action === 'find_app_store') {
+      const storeUrl = task.externalUrl || buildPlayStoreSearchUrl(query);
+      const opened = adapter.openExternalUrl(storeUrl);
+      return {
+        task: {
+          ...task,
+          executionStatus: opened ? 'opened_externally' : 'failed',
+          locationStatus: 'not_needed',
+          externalUrl: storeUrl,
+          externalLabel: `Open "${query}" on Google Play Store`,
+          capabilityNote:
+            'Opened the official Play Store listing. App installation requires your confirmation on your device.',
+        },
+        replyText: opened
+          ? lang === 'hi'
+            ? `मैं "${query}" खोजने में मदद कर रही हूँ। इसका आधिकारिक Google Play Store पेज खोल रही हूँ—इंस्टॉल करने का निर्णय आप स्वयं करेंगे।`
+            : lang === 'kn'
+              ? `"${query}" ಹುಡುಕಲು ಸಹಾಯ ಮಾಡುತ್ತಿದ್ದೇನೆ. ಅದರ ಅಧಿಕೃತ Google Play Store ಪುಟವನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ—ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡುವುದನ್ನು ನೀವೇ ದೃಢಪಡಿಸಬಹುದು.`
+              : `I can help you find ${query}. I'm opening its official Google Play Store listing so you can install it yourself.`
+          : `Tap the button on screen to open the official Google Play Store listing for "${query}".`,
+      };
+    }
+
+    if (task.action === 'open_booking_destination') {
+      const bookingUrl = task.externalUrl || buildSearchUrl(query, false);
+      const opened = adapter.openExternalUrl(bookingUrl);
+      return {
+        task: {
+          ...task,
+          executionStatus: opened ? 'opened_externally' : 'failed',
+          locationStatus: 'not_needed',
+          externalUrl: bookingUrl,
+          externalLabel: task.externalLabel || `Open ${task.application || 'Official Site'}`,
+          capabilityNote:
+            'Opened the official destination only. Booking and payment were NOT completed automatically.',
+        },
+        replyText: opened
+          ? lang === 'hi'
+            ? `${query} के लिए आधिकारिक वेबसाइट (${task.application || 'साइट'}) खोल रही हूँ। कृपया स्वयं लॉगिन करके विकल्प चुनें और भुगतान पूरा करें—सहाय अपने आप बुकिंग नहीं करता।`
+            : lang === 'kn'
+              ? `${query} ಗಾಗಿ ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ (${task.application || 'ಸೈಟ್'}) ತೆರೆಯುತ್ತಿದ್ದೇನೆ. ದಯವಿಟ್ಟು ನೀವೇ ಲಾಗಿನ್ ಆಗಿ ಆಯ್ಕೆ ಮಾಡಿ ಪಾವತಿ ಪೂರ್ಣಗೊಳಿಸಿ—ಸಹಾಯ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಬುಕಿಂಗ್ ಮಾಡುವುದಿಲ್ಲ.`
+              : `Opening the official ${task.application || 'booking'} page for ${query}. Please sign in, choose your options, and complete payment yourself—Sahaaya has not completed any booking.`
+          : `Your browser prevented opening the official page automatically. Tap the button on screen to open ${task.application || 'the booking site'}.`,
+      };
+    }
+
     const isYouTubeSearch =
       task.application === 'YouTube' || task.action === 'search_youtube';
     if (isYouTubeSearch) {
@@ -578,15 +664,15 @@ export async function executeConfirmedTask(
         },
         replyText: opened
           ? lang === 'hi'
-            ? `मैंने नए ब्राउज़र टैब में YouTube पर "${query}" खोज परिणाम खोल दिए हैं।`
+            ? `YouTube पर "${query}" खोल रही हूँ।`
             : lang === 'kn'
-              ? `ಹೊಸ ಬ್ರೌಸರ್ ಟ್ಯಾಬ್‌ನಲ್ಲಿ YouTube ನಲ್ಲಿ "${query}" ಹುಡುಕಾಟ ಫಲಿತಾಂಶಗಳನ್ನು ತೆರೆದಿದ್ದೇನೆ.`
-              : `I opened YouTube search results for "${query}" in a new browser tab.`
+              ? `YouTube ನಲ್ಲಿ "${query}" ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
+              : `Opening YouTube search results for "${query}".`
           : lang === 'hi'
             ? 'ब्राउज़र ने YouTube को अपने आप खुलने से रोका है। कृपया स्क्रीन पर दिए बटन को दबाएँ।'
             : lang === 'kn'
               ? 'ಬ್ರೌಸರ್ ಸ್ವಯಂಚಾಲಿತವಾಗಿ YouTube ತೆರೆಯುವುದನ್ನು ತಡೆದಿದೆ. ದಯವಿಟ್ಟು ಪರದೆಯ ಮೇಲಿನ ಬಟನ್ ಒತ್ತಿರಿ.'
-              : 'Your browser blocked opening YouTube automatically. Please tap the button on screen.',
+              : 'Your browser prevented the tab from opening automatically. Tap the button on screen to open YouTube.',
       };
     }
 
@@ -604,8 +690,8 @@ export async function executeConfirmedTask(
           externalLabel: `Open "${query}" on Spotify`,
         },
         replyText: opened
-          ? `I opened Spotify search results for "${query}" in a new browser tab.`
-          : `Your browser blocked opening Spotify automatically. Please tap the button on screen.`,
+          ? `Opening Spotify results for "${query}".`
+          : `Your browser blocked opening Spotify automatically. Tap the button on screen.`,
       };
     }
 
@@ -655,14 +741,22 @@ export async function executeConfirmedTask(
             capabilityNote:
               pos.error === 'denied'
                 ? 'Location permission was denied. No coordinates were assumed.'
-                : 'Location could not be read right now. No coordinates were assumed.',
+                : pos.error === 'timeout'
+                  ? 'Location request timed out. No coordinates were assumed.'
+                  : 'Location could not be read right now. No coordinates were assumed.',
           },
           replyText:
-            lang === 'hi'
-              ? 'स्थान (Location) की अनुमति नहीं मिली, इसलिए मैं आपका सटीक स्थान नहीं जान सकता। कृपया अपने शहर या इलाके का नाम बताएँ, या सामान्य खोज लिंक खोलें।'
-              : lang === 'kn'
-                ? 'ಸ್ಥಳ (Location) ಅನುಮತಿ ಸಿಗದ ಕಾರಣ ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ತಿಳಿಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ನಗರ ಅಥವಾ ಪ್ರದೇಶದ ಹೆಸರನ್ನು ಹೇಳಿ, ಅಥವಾ ಸಾಮಾನ್ಯ ಹುಡುಕಾಟ ಲಿಂಕ್ ತೆರೆಯಿರಿ.'
-                : 'Location permission was not granted, so I cannot detect where you are without guessing. Please tell me your city or area name, or tap the general search link on screen.',
+            pos.error === 'timeout'
+              ? lang === 'hi'
+                ? 'आपका स्थान पता लगाने में समय सीमा समाप्त हो गई। कृपया अपने शहर या इलाके का नाम बताएँ, या सामान्य खोज लिंक खोलें।'
+                : lang === 'kn'
+                  ? 'ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ಪತ್ತೆಹಚ್ಚುವ ಸಮಯ ಮೀರಿದೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ನಗರ ಅಥವಾ ಪ್ರದೇಶದ ಹೆಸರನ್ನು ಹೇಳಿ, ಅಥವಾ ಸಾಮಾನ್ಯ ಹುಡುಕಾಟ ಲಿಂಕ್ ತೆರೆಯಿರಿ.'
+                  : 'Location lookup timed out, so I cannot detect where you are right now. Please tell me your city or area name, or tap the general search link on screen.'
+              : lang === 'hi'
+                ? 'स्थान (Location) की अनुमति नहीं मिली, इसलिए मैं आपका सटीक स्थान नहीं जान सकता। कृपया अपने शहर या इलाके का नाम बताएँ, या सामान्य खोज लिंक खोलें।'
+                : lang === 'kn'
+                  ? 'ಸ್ಥಳ (Location) ಅನುಮತಿ ಸಿಗದ ಕಾರಣ ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ತಿಳಿಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ನಗರ ಅಥವಾ ಪ್ರದೇಶದ ಹೆಸರನ್ನು ಹೇಳಿ, ಅಥವಾ ಸಾಮಾನ್ಯ ಹುಡುಕಾಟ ಲಿಂಕ್ ತೆರೆಯಿರಿ.'
+                  : 'Location permission was not granted, so I cannot detect where you are without guessing. Please tell me your city or area name, or tap the general search link on screen.',
         };
       }
 
@@ -681,11 +775,11 @@ export async function executeConfirmedTask(
         },
         replyText: opened
           ? lang === 'hi'
-            ? `आपकी अनुमति से मैंने नज़दीकी "${query}" के लिए Google Maps खोल दिया है।`
+            ? `नज़दीकी "${query}" के लिए Google Maps खोल रही हूँ।`
             : lang === 'kn'
-              ? `ನಿಮ್ಮ ಸ್ಥಳದ ಅನುಮತಿಯೊಂದಿಗೆ ಹತ್ತಿರದ "${query}" ಗಾಗಿ Google Maps ತೆರೆದಿದ್ದೇನೆ.`
-              : `Using your permitted location, I opened Google Maps search results for "${query}" in a new browser tab.`
-          : `Location was granted, but your browser blocked automatic tab opening. Please tap "Open Nearby Results in Google Maps" on screen.`,
+              ? `ಹತ್ತಿರದ "${query}" ಗಾಗಿ Google Maps ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
+              : `Opening nearby Google Maps results for "${query}".`
+          : `Location was granted, but your browser blocked automatic tab opening. Tap "Open Nearby Results in Google Maps" on screen.`,
       };
     }
 
@@ -701,11 +795,13 @@ export async function executeConfirmedTask(
       },
       replyText: opened
         ? lang === 'hi'
-          ? `मैंने नए ब्राउज़र टैब में "${query}" के लिए खोज परिणाम खोल दिए हैं।`
+          ? `${useMaps ? 'Google Maps' : 'Google'} पर "${query}" खोज रही हूँ।`
           : lang === 'kn'
-            ? `ಹೊಸ ಬ್ರೌಸರ್ ಟ್ಯಾಬ್‌ನಲ್ಲಿ "${query}" ಹುಡುಕಾಟ ಫಲಿತಾಂಶಗಳನ್ನು ತೆರೆದಿದ್ದೇನೆ.`
-            : `I opened search results for "${query}" in a new browser tab.`
-        : `Your browser blocked opening a new tab automatically. Please tap the search link button on screen.`,
+            ? `${useMaps ? 'Google Maps' : 'Google'} ನಲ್ಲಿ "${query}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+            : useMaps
+              ? `Opening Google Maps for "${query}".`
+              : `Searching Google for "${query}".`
+        : `Your browser prevented the tab from opening automatically. Tap the search button on screen.`,
     };
   }
 
@@ -739,11 +835,11 @@ export async function executeConfirmedTask(
       },
       replyText: opened
         ? lang === 'hi'
-          ? `मैंने ${recipient} के लिए आपका तैयार संदेश ("${content}") WhatsApp में खोल दिया है। संदेश अभी भेजा नहीं गया है—कृपया ${recipient} को चुनकर स्वयं Send दबाएँ।`
+          ? `${recipient} के लिए ड्राफ्ट ("${content}") WhatsApp में खोल दिया है। संदेश अभी भेजा नहीं गया—कृपया ${recipient} चुनकर Send दबाएँ।`
           : lang === 'kn'
-            ? `${recipient} ಅವರಿಗಾಗಿ ನಿಮ್ಮ ಸಿದ್ಧಪಡಿಸಿದ ಸಂದೇಶವನ್ನು ("${content}") WhatsApp ನಲ್ಲಿ ತೆರೆದಿದ್ದೇನೆ. ಸಂದೇಶ ಇನ್ನೂ ಕಳುಹಿಸಲ್ಪಟ್ಟಿಲ್ಲ—ದಯವಿಟ್ಟು ${recipient} ಅವರನ್ನು ಆಯ್ಕೆ ಮಾಡಿ ನೀವೇ Send ಒತ್ತಿರಿ.`
-            : `I opened WhatsApp with your prepared message ("${content}") ready for ${recipient}. Sahaaya has not sent this message—please select ${recipient} in WhatsApp and press Send yourself.`
-        : `Your browser blocked opening WhatsApp automatically. Please tap "Open WhatsApp with Prefilled Draft" on screen, then select ${recipient} and press Send yourself. The message has not been sent.`,
+            ? `${recipient} ಅವರಿಗಾಗಿ ಸಂದೇಶ ("${content}") WhatsApp ನಲ್ಲಿ ತೆರೆದಿದ್ದೇನೆ. ಸಂದೇಶ ಕಳುಹಿಸಲ್ಪಟ್ಟಿಲ್ಲ—${recipient} ಆಯ್ಕೆ ಮಾಡಿ Send ಒತ್ತಿರಿ.`
+            : `Opened WhatsApp with your draft for ${recipient}: "${content}". Sahaaya has not sent this message—select ${recipient} and press Send yourself.`
+        : `Your browser blocked opening WhatsApp automatically. Tap "Open WhatsApp with Prefilled Draft" on screen, then select ${recipient} and press Send yourself. The message has not been sent.`,
     };
   }
 

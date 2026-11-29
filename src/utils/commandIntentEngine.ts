@@ -14,8 +14,16 @@ import {
   extractTimeDetailsFromText,
   extractTimeFromText,
 } from './calendarEngine';
-import { buildYouTubeSearchUrl } from './platformExecutor';
-import { normalizeSpeechCommandPronunciation } from './pronunciationAndLanguageEngine';
+import {
+  buildPlayStoreSearchUrl,
+  buildSearchUrl,
+  buildSpotifySearchUrl,
+  buildYouTubeSearchUrl,
+} from './platformExecutor';
+import {
+  normalizePlaceNamePronunciation,
+  normalizeSpeechCommandPronunciation,
+} from './pronunciationAndLanguageEngine';
 
 export interface CommandParseResult {
   matched: boolean;
@@ -71,23 +79,28 @@ function buildCapabilityReply(
 ): string {
   if (lang === 'hi') {
     if (intent === 'unknown_app') {
-      return `मैंने "${appName || 'उस ऐप'}" को खोलने का आपका अनुरोध समझा, लेकिन यह वेब डेमो में समर्थित नहीं है और वेब ब्राउज़र से बाहरी मोबाइल ऐप नहीं खोले जा सकते।`;
+      return `मैंने "${appName || 'उस ऐप'}" के लिए आपका अनुरोध समझ लिया है। वेब ब्राउज़र से फ़ोन का बाहरी ऐप सीधे नहीं खोला जा सकता, लेकिन मैं Google या आधिकारिक स्टोर पर "${appName || 'यह ऐप'}" खोज सकती हूँ।`;
     }
-    return `मैं समझ गया कि आप ${appName || 'यह ऐप'} खोलना चाहते हैं। सुरक्षा और ब्राउज़र सीमाओं के कारण यह वेब प्रोटोटाइप दूसरे मोबाइल ऐप नहीं खोल सकता। Android पर सहाय आपकी अनुमति से इसे खोलेगा।`;
+    return `मैं समझ गई कि आप ${appName || 'यह ऐप'} खोलना चाहते हैं। सुरक्षा और ब्राउज़र सीमाओं के कारण वेब प्रोटोटाइप सीधे दूसरे मोबाइल ऐप नहीं खोल सकता, लेकिन Android पर सहाय आपकी पुष्टि से इसे खोलेगा।`;
   }
   if (lang === 'kn') {
     if (intent === 'unknown_app') {
-      return `"${appName || 'ಆ ಆ್ಯಪ್'}" ತೆರೆಯುವ ನಿಮ್ಮ ವಿನಂತಿಯನ್ನು ನಾನು ಅರ್ಥಮಾಡಿಕೊಂಡೆ, ಆದರೆ ಈ ವೆಬ್ ಡೆಮೊದಲ್ಲಿ ಅದು ಬೆಂಬಲಿತವಾಗಿಲ್ಲ ಮತ್ತು ಬ್ರೌಸರ್‌ನಿಂದ ಇತರ ಮೊಬೈಲ್ ಆ್ಯಪ್‌ಗಳನ್ನು ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ.`;
+      return `"${appName || 'ಆ ಆ್ಯಪ್'}" ತೆರೆಯುವ ನಿಮ್ಮ ವಿನಂತಿಯನ್ನು ನಾನು ಅರ್ಥಮಾಡಿಕೊಂಡೆ. ವೆಬ್ ಬ್ರೌಸರ್‌ನಿಂದ ಫೋನ್‌ನ ಇತರ ಆ್ಯಪ್‌ಗಳನ್ನು ನೇರವಾಗಿ ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ, ಆದರೆ Google ಅಥವಾ ಅಧಿಕೃತ ಸ್ಟೋರ್‌ನಲ್ಲಿ "${appName || 'ಅದನ್ನು'}" ಹುಡುಕಬಹುದು.`;
     }
-    return `ನೀವು ${appName || 'ಆ ಆ್ಯಪ್'} ತೆರೆಯಲು ಬಯಸುತ್ತೀರಿ ಎಂದು ನನಗೆ ಅರ್ಥವಾಯಿತು. ಆದರೆ ಈ ವೆಬ್ ಪ್ರೋಟೋಟೈಪ್‌ನಿಂದ ಫೋನ್‌ನ ಇತರ ಆ್ಯಪ್‌ಗಳನ್ನು ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. Android ನಲ್ಲಿ ನಿಮ್ಮ ಅನುಮತಿಯೊಂದಿಗೆ ಸಹಾಯ ಇದನ್ನು ಮಾಡುತ್ತದೆ.`;
+    return `ನೀವು ${appName || 'ಆ ಆ್ಯಪ್'} ತೆರೆಯಲು ಬಯಸುತ್ತೀರಿ ಎಂದು ಅರ್ಥವಾಯಿತು. ಆದರೆ ವೆಬ್ ಬ್ರೌಸರ್‌ನಿಂದ ಫೋನ್‌ನ ಇತರ ಆ್ಯಪ್‌ಗಳನ್ನು ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. Android ನಲ್ಲಿ ನಿಮ್ಮ ಅನುಮತಿಯೊಂದಿಗೆ ಸಹಾಯ ಇದನ್ನು ತೆರೆಯುತ್ತದೆ.`;
   }
   if (intent === 'unknown_app') {
-    return `I understood your request to open "${appName || 'that application'}", but it is not a recognised app and this web prototype cannot open other mobile apps on your phone.`;
+    return `I understood your request to open "${appName || 'that app'}". A web browser cannot launch external phone apps directly, but I can search Google or find its official website and store listing for you.`;
   }
-  return `I understood that you want to open ${appName || 'that app'}. Because this is a web prototype, Sahaaya cannot launch external mobile apps on your device. On Android, Sahaaya would open ${appName || 'it'} only with your confirmation.`;
+  return `I understood that you want to open ${appName || 'that app'}. Because Sahaaya is running in a web browser, it cannot launch external mobile apps directly. On Android, Sahaaya would open ${appName || 'it'} with your confirmation.`;
 }
 
-function buildSearchQuestion(lang: LanguageCode): string {
+function buildSearchQuestion(lang: LanguageCode, domain?: string | null): string {
+  if (domain === 'recipe') {
+    if (lang === 'hi') return 'आप किस चीज़ की रेसिपी खोजना चाहते हैं?';
+    if (lang === 'kn') return 'ನೀವು ಯಾವ ಅಡುಗೆಯ ರೆಸಿಪಿಯನ್ನು ಹುಡುಕಲು ಬಯಸುತ್ತೀರಿ?';
+    return 'What recipe would you like to find?';
+  }
   if (lang === 'hi') return 'आप क्या खोजना चाहते हैं?';
   if (lang === 'kn') return 'ನೀವು ಏನನ್ನು ಹುಡುಕಲು ಬಯಸುತ್ತೀರಿ?';
   return 'What would you like me to search for?';
@@ -129,6 +142,62 @@ function buildMessagingConfirmQuestion(
     return `${recipient} ಅವರಿಗೆ ನಿಮ್ಮ ಸಂದೇಶ: "${content}". ಮುಂದುವರಿಯಲು ಬಯಸುವಿರಾ?`;
   }
   return `Your message to ${recipient} says: "${content}". Would you like to continue?`;
+}
+
+export function formatAlarmTimeDisplay(
+  time24: string,
+  period?: 'morning' | 'afternoon' | 'evening' | 'night' | null
+): string {
+  const match = time24.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return time24;
+  let hr = Number(match[1]);
+  const min = match[2];
+  let meridiem: 'AM' | 'PM' = hr >= 12 ? 'PM' : 'AM';
+  if (period === 'evening' || period === 'afternoon' || period === 'night') {
+    if (hr >= 1 && hr <= 11 && !(period === 'night' && hr <= 3)) {
+      hr += 12;
+      meridiem = 'PM';
+    }
+  }
+  const hr12 = hr % 12 === 0 ? 12 : hr % 12;
+  return `${hr12}:${min} ${meridiem}`;
+}
+
+export function buildAlarmSlotPrompt(
+  missing: Array<'time' | 'date'>,
+  lang: LanguageCode
+): string {
+  if (missing.includes('time') && !missing.includes('date')) {
+    if (lang === 'hi') {
+      return 'अलार्म किस समय के लिए लगाना है? (चाहें तो "रिमाइंडर बनाओ" कहकर कैलेंडर रिमाइंडर भी रख सकते हैं।)';
+    }
+    if (lang === 'kn') {
+      return 'ಅಲಾರಾಂ ಅನ್ನು ಯಾವ ಸಮಯಕ್ಕೆ ಇಡಬೇಕು? (ಬೇಕಿದ್ದರೆ "ರಿಮೈಂಡರ್ ಸೇರಿಸಿ" ಎಂದೂ ಹೇಳಬಹುದು.)';
+    }
+    return "I can't set a native phone alarm from a browser, but I can add a Calendar reminder instead. What time should it be, or say 'yes, do that'?";
+  }
+  if (missing.includes('time')) {
+    if (lang === 'hi') return 'अलार्म किस समय के लिए लगाना है?';
+    if (lang === 'kn') return 'ಅಲಾರಾಂ ಅನ್ನು ಯಾವ ಸಮಯಕ್ಕೆ ಇಡಬೇಕು?';
+    return 'What time should I set it for?';
+  }
+  if (lang === 'hi') return 'आज के लिए या कल के लिए?';
+  if (lang === 'kn') return 'ಇಂದಿಗೋ ಅಥವಾ ನಾಳೆಗೋ?';
+  return 'For today or tomorrow?';
+}
+
+export function buildAlarmUnavailablePrompt(
+  dateLabel: string,
+  timeDisplay: string,
+  lang: LanguageCode
+): string {
+  if (lang === 'hi') {
+    return `मैं इस ब्राउज़र से फ़ोन का असली अलार्म सेट नहीं कर सकता (Android Clock चाहिए)। क्या मैं ${dateLabel} को ${timeDisplay} का कैलेंडर रिमाइंडर जोड़ दूँ?`;
+  }
+  if (lang === 'kn') {
+    return `ಈ ಬ್ರೌಸರ್‌ನಿಂದ ಫೋನ್‌ನ ನಿಜವಾದ ಅಲಾರಾಂ ಇಡಲು ಸಾಧ್ಯವಿಲ್ಲ (Android Clock ಅಗತ್ಯವಿದೆ). ${dateLabel} ${timeDisplay} ಕ್ಕೆ ಕ್ಯಾಲೆಂಡರ್ ರಿಮೈಂಡರ್ ಸೇರಿಸಲೇ?`;
+  }
+  return `I can't set your phone's actual alarm from this browser (needs Android Clock). Want a Calendar reminder for ${dateLabel} at ${timeDisplay} instead?`;
 }
 
 export type PendingConfirmationDecision = 'confirm' | 'cancel' | null;
@@ -335,11 +404,85 @@ export function transformWhatsAppDraft(
   return concise.endsWith('.') || concise.endsWith('!') ? concise : `${concise}.`;
 }
 
+export function extractCorrectionPayload(rawText: string): string | null {
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+  const patterns = [
+    /^(?:no|nope|sorry)[,\s]+(?:i\s+meant?|that(?:'s| is)\s+not\s+it[,\s]*i\s+meant?|actually\s+i\s+meant?|make\s+it|search\s+for)\s+(.+)$/i,
+    /^(?:actually|wait)[,\s]+(?:i\s+meant?|make\s+it|use|try)?\s*(.+)$/i,
+    /^(?:i\s+meant?|instead[,\s]+(?:search\s+for|find|use|make\s+it|try)?|not\s+that\s+one[,\s]*(?:i\s+meant?|try|use)?)\s+(.+)$/i,
+    /^(?:नहीं[,\s]+मेरा\s+मतलब|मेरा\s+मतलब|इसके\s+बजाय|दरअसल[,\s]+)\s*(.+)$/,
+    /^(?:ಇಲ್ಲ[,\s]+ನನ್ನ\s+ಅರ್ಥ|ನನ್ನ\s+ಅರ್ಥ|ಬದಲಾಗಿ[,\s]+)\s*(.+)$/,
+  ];
+  for (const re of patterns) {
+    const m = trimmed.match(re);
+    if (m && m[1] && m[1].trim().length >= 2) {
+      return m[1].replace(/[.!?।]+$/g, '').trim();
+    }
+  }
+  return null;
+}
+
+export function extractLanguageSwitchCommand(
+  rawText: string
+): { targetLanguage: LanguageCode; replyText: string } | null {
+  const text = rawText.trim();
+  const lower = text.toLowerCase();
+
+  const wantsHindi =
+    /\b(?:speak|talk|reply|respond|switch|change|converse|chat)\s+(?:to\s+|in\s+|with\s+me\s+in\s+)?hindi\b/i.test(
+      lower
+    ) ||
+    /(?:अब\s+)?(?:कृपया\s+)?(?:हिंदी|हिन्दी)\s+में\s+(?:बात\s+करो|बात\s+करें|बात\s+कीजिए|बोलो|बोलिए|जवाब\s+दो)/.test(
+      text
+    ) ||
+    /ಹಿಂದಿಯಲ್ಲಿ\s+(?:ಮಾತನಾಡಿ|ಮಾತಾಡಿ|ಹೇಳಿ)/.test(text);
+
+  if (wantsHindi) {
+    return {
+      targetLanguage: 'hi',
+      replyText: 'ज़रूर, अब हम हिंदी में बात करते हैं। बताइए, मैं आपकी क्या मदद कर सकती हूँ?',
+    };
+  }
+
+  const wantsKannada =
+    /\b(?:speak|talk|reply|respond|switch|change|converse|chat)\s+(?:to\s+|in\s+|with\s+me\s+in\s+)?kannada\b/i.test(
+      lower
+    ) ||
+    /(?:ಈಗ\s+)?(?:ದಯವಿಟ್ಟು\s+)?ಕನ್ನಡದಲ್ಲಿ\s+(?:ಮಾತನಾಡಿ|ಮಾತಾಡಿ|ಹೇಳಿ|ಉತ್ತರಿಸಿ)/.test(
+      text
+    ) ||
+    /(?:कन्नड़|कन्नड)\s+में\s+(?:बात\s+करो|बोलो|बोलिए)/.test(text);
+
+  if (wantsKannada) {
+    return {
+      targetLanguage: 'kn',
+      replyText: 'ಖಂಡಿತ, ಈಗ ನಾವು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡೋಣ. ನಿಮಗೆ ಯಾವ ಸಹಾಯ ಬೇಕು?',
+    };
+  }
+
+  const wantsEnglish =
+    /\b(?:speak|talk|reply|respond|switch|change|converse|chat)\s+(?:to\s+|in\s+|with\s+me\s+in\s+)?english\b/i.test(
+      lower
+    ) ||
+    /(?:अंग्रेजी|अंग्रेज़ी|इंग्लिश)\s+में\s+(?:बात\s+करो|बोलो|बोलिए)/.test(text) ||
+    /ಇಂಗ್ಲಿಷ್(?:‌| )?ನಲ್ಲಿ\s+(?:ಮಾತನಾಡಿ|ಮಾತಾಡಿ)/.test(text);
+
+  if (wantsEnglish) {
+    return {
+      targetLanguage: 'en',
+      replyText: "Sure, I'll speak in English now. How can I help you?",
+    };
+  }
+
+  return null;
+}
+
 export function normalizeConversationalUtterance(rawInstruction: string): string {
   let core = rawInstruction.trim();
   const prefixPatterns = [
     /^(?:(?:hey|hi|hello)\s+)?sahaaya[, ]+\s*/i,
-    /^(?:yes|yeah|sure|ok|okay|no|nope|actually|wait)[,\s]+(?=(?:please|kindly|can|could|would|open|launch|start|set|create|find|search|calculate|add|schedule|send|prepare|tell|wish|play|watch|show|make|wake)\b)/i,
+    /^(?:yes|yeah|sure|ok|okay|no|nope|actually|wait|instead|forget\s+that|never\s*mind)[,\s]+(?=(?:please|kindly|can|could|would|open|launch|start|set|create|find|search|calculate|add|schedule|send|prepare|tell|wish|play|watch|show|make|wake|download|install|book|order|speak|switch)\b)/i,
     /^(?:can\s+you|could\s+you|would\s+you|will\s+you)\s+/i,
     /^(?:i\s+would\s+like\s+you\s+to|i'd\s+like\s+you\s+to|i\s+want\s+you\s+to|i\s+need\s+you\s+to)\s+/i,
     /^(?:i\s+would\s+like\s+to|i'd\s+like\s+to|i\s+want\s+to|i\s+need\s+to|i\s+wish\s+to)\s+/i,
@@ -391,13 +534,23 @@ function extractSpotifyCommand(commandCore: string, rawText: string): {
     return { matched: true, isSearch: false, query: null };
   }
 
-  // "Search Spotify for ..." / "Find ... on Spotify"
+  // "Search Spotify for ..." / "Find ... on Spotify" / "Play ... on Spotify"
   const searchSpotify = commandCore.match(
     /^(?:search|find|play)\s+(?:on\s+)?spotify(?:\s+for)?\s+(.+)$/i
   );
   if (searchSpotify) {
-    const q = searchSpotify[1].replace(/[.!?]+$/, '').trim();
-    return { matched: true, isSearch: true, query: q.length >= 2 ? q : null };
+    const q = searchSpotify[1].replace(/^(?:a|an|the|some)\s+/i, '').replace(/[.!?]+$/, '').trim();
+    const isGeneric = /^(?:songs?|music|tracks?|playlists?|something|anything)$/i.test(q);
+    return { matched: true, isSearch: true, query: !isGeneric && q.length >= 2 ? q : null };
+  }
+
+  const onSpotifySuffix = commandCore.match(
+    /^(?:find|search(?:\s+for)?|play)\s+(?:a\s+|an\s+|the\s+|some\s+)?(.+?)\s+on\s+spotify[.!?]*$/i
+  );
+  if (onSpotifySuffix) {
+    const q = onSpotifySuffix[1].replace(/[.!?]+$/, '').trim();
+    const isGeneric = /^(?:songs?|music|tracks?|playlists?|something|anything)$/i.test(q);
+    return { matched: true, isSearch: true, query: !isGeneric && q.length >= 2 ? q : null };
   }
 
   // Preserve Test 50 & Test 58: "Play relaxing music" / "Play some relaxing music" stays YouTube,
@@ -415,6 +568,10 @@ function extractSpotifyCommand(commandCore: string, rawText: string): {
       .replace(/^(?:a|an|the|some)\s+/i, '')
       .replace(/[.!?]+$/, '')
       .trim();
+    const isGeneric = /^(?:songs?|music|tracks?|playlists?)$/i.test(q);
+    if (isGeneric && /\bspotify\b/i.test(lower)) {
+      return { matched: true, isSearch: true, query: null };
+    }
     if (q.length >= 2) {
       return { matched: true, isSearch: true, query: q };
     }
@@ -564,14 +721,22 @@ function extractVideoQuery(commandCore: string): {
     }
   }
 
-  // 6. Visual tutorial / how-to ("Show me how to use a smartphone", "Show me a gardening tutorial")
-  // (Search for ... tutorials stays Google Search!)
+  // 6. Visual tutorial / how-to ("Show me how to use a smartphone", "Show me a gardening tutorial", "Find a tutorial for making chicken curry")
+  // ("Search for ... tutorials" and "Find the best Python tutorials" stay Google Search!)
   if (!/^search(?:\s+for)?\b/i.test(commandCore)) {
-    const tutorialMatch = commandCore.match(
-      /^(?:show(?:\s+me)?|teach(?:\s+me)?)\s+(?:a\s+|an\s+|the\s+)?(how\s+to\s+.+|.+\btutorial\b.*)[.!?]*$/i
-    );
+    const tutorialMatch =
+      commandCore.match(
+        /^(?:show(?:\s+me)?|teach(?:\s+me)?)\s+(?:a\s+|an\s+|the\s+)?(how\s+to\s+.+|.+\btutorial\b.*)[.!?]*$/i
+      ) ||
+      commandCore.match(
+        /^(?:find|open|play|watch|get(?:\s+me)?)\s+(?:a\s+|an\s+|the\s+)?(?:how\s+to\s+(.+)|tutorial\s+(?:for|on|about)\s+(.+)|(.+?)\s+tutorial(?:\s+(?:for|on|about)\s+.+)?)[.!?]*$/i
+      );
     if (tutorialMatch) {
-      const cleaned = tutorialMatch[1].replace(/[.!?]+$/, '').trim();
+      const rawMatched =
+        tutorialMatch[1] ||
+        tutorialMatch[2] ||
+        (tutorialMatch[3] ? `${tutorialMatch[3]} tutorial` : '');
+      const cleaned = rawMatched.replace(/[.!?]+$/, '').trim();
       if (cleaned.length >= 2) {
         return {
           matched: true,
@@ -614,6 +779,149 @@ export function parseNaturalCommand(
   const lower = effectiveText.toLowerCase();
   const commandCore = normalizeConversationalUtterance(effectiveText);
   const commandCoreLower = commandCore.toLowerCase();
+
+  // P0. Mid-conversation Language Switch Intent ("अब हिंदी में बात करो", "ಈಗ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ", "Please speak in English")
+  const langSwitch = extractLanguageSwitchCommand(text);
+  if (langSwitch) {
+    const task: AssistantTask = {
+      id: createTaskId(),
+      rawInstruction: text,
+      normalizedInstruction: commandCore,
+      intent: 'general_conversation',
+      application: 'Sahaaya',
+      action: 'switch_language',
+      target:
+        langSwitch.targetLanguage === 'hi'
+          ? 'Hindi'
+          : langSwitch.targetLanguage === 'kn'
+            ? 'Kannada'
+            : 'English',
+      targetLanguage: langSwitch.targetLanguage,
+      messageContent: null,
+      requiredParameters: [],
+      missingParameters: [],
+      confirmationRequired: false,
+      executionStatus: 'executed_in_web',
+      capabilityNote: `Switched assistant language to ${langSwitch.targetLanguage.toUpperCase()} while keeping conversation context.`,
+    };
+    return {
+      matched: true,
+      task,
+      replyText: langSwitch.replyText,
+    };
+  }
+
+  // P1. App Store / Download Requests ("Can you download Temple Run?", "Install Swiggy", "Get the Zomato app")
+  const downloadMatch =
+    commandCore.match(/^(?:download|install)\s+(?:the\s+)?(.+?)(?:\s+app(?:lication)?)?[.!?]*$/i) ||
+    commandCore.match(/^get\s+(?:the\s+)?(.+?)\s+app(?:lication)?[.!?]*$/i) ||
+    text.match(/^(.+?)\s+(?:डाउनलोड|इंस्टॉल)\s*(?:करो|करें|करना है)[.।!?]*$/) ||
+    text.match(/^(.+?)\s+(?:ಡೌನ್‌ಲೋಡ್|ಡೌನ್ಲೋಡ್|ಇನ್‌ಸ್ಟಾಲ್)\s*(?:ಮಾಡಿ)[.!?]*$/);
+  if (
+    downloadMatch &&
+    downloadMatch[1].trim().length >= 2 &&
+    !/\b(?:receipt|pdf|song|video|movie|recipe|chips|milk|water|medicine)\b/i.test(downloadMatch[1])
+  ) {
+    const appName = downloadMatch[1].replace(/[.।!?]+$/, '').trim();
+    const storeUrl = buildPlayStoreSearchUrl(appName);
+    const task: AssistantTask = {
+      id: createTaskId(),
+      rawInstruction: text,
+      normalizedInstruction: commandCore,
+      intent: 'search',
+      application: 'Google Play Store',
+      action: 'find_app_store',
+      target: appName,
+      searchQuery: appName,
+      externalUrl: storeUrl,
+      externalLabel: `Open "${appName}" on Google Play Store`,
+      messageContent: null,
+      locationIntent: 'none',
+      requiredParameters: [],
+      missingParameters: [],
+      confirmationRequired: false,
+      requiresLocation: false,
+      executionStatus: 'ready',
+      capabilityNote:
+        'Opens the official Google Play Store listing. App installation requires your confirmation on your device.',
+    };
+    return {
+      matched: true,
+      task,
+      replyText:
+        lang === 'hi'
+          ? `मैं "${appName}" खोजने में मदद कर सकती हूँ। मैं इसका आधिकारिक ऐप-स्टोर पेज खोल रही हूँ।`
+          : lang === 'kn'
+            ? `"${appName}" ಹುಡುಕಲು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ. ಅದರ ಅಧಿಕೃತ ಆ್ಯಪ್-ಸ್ಟೋರ್ ಪುಟವನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
+            : `I can help you find ${appName}. I'll open its official app-store listing.`,
+    };
+  }
+
+  // P2. Real-World Bookings & Orders ("Can you book a train ticket?", "Order groceries online")
+  const bookingMatch =
+    commandCore.match(
+      /^(?:book|reserve)\s+(?:a\s+|an\s+|some\s+)?(.+)$/i
+    ) ||
+    commandCore.match(
+      /^(?:order|buy|purchase)\s+(?:some\s+|a\s+|an\s+)?(groceries|food|medicines?|medicine\s+online|vegetables|fruits|flight|train|bus|ticket.*|books?.*)$/i
+    ) ||
+    (/(?:टिकट|ट्रेन|फ्लाइट|बस).*(?:बुक|रिजर्व)/.test(text) ? [text, 'train or travel ticket'] : null) ||
+    (/(?:ಟಿಕೆಟ್|ರೈಲು|ಬಸ್).*(?:ಬುಕ್|ಕಾಯ್ದಿರಿಸ)/.test(text) ? [text, 'train or travel ticket'] : null);
+
+  if (
+    bookingMatch &&
+    bookingMatch[1] &&
+    !/\b(?:calendar|appointment\s+reminder|alarm)\b/i.test(commandCore)
+  ) {
+    const rawBooking = bookingMatch[1].replace(/[.।!?]+$/, '').trim();
+    const isTrain = /\btrain\b|ट्रेन|ರೈಲು/i.test(`${rawBooking} ${text}`);
+    const isFlight = /\bflight\b|फ्लाइट/i.test(`${rawBooking} ${text}`);
+    const isBus = /\bbus\b|बस|ಬಸ್/i.test(`${rawBooking} ${text}`);
+
+    const destApp = isTrain
+      ? 'IRCTC Train Booking'
+      : isFlight
+        ? 'Google Flights'
+        : isBus
+          ? 'RedBus / Bus Booking'
+          : 'Official Booking / Shopping Search';
+    const destUrl = isTrain
+      ? 'https://www.irctc.co.in/nget/train-search'
+      : isFlight
+        ? 'https://www.google.com/travel/flights'
+        : buildSearchUrl(rawBooking, false);
+    const task: AssistantTask = {
+      id: createTaskId(),
+      rawInstruction: text,
+      normalizedInstruction: commandCore,
+      intent: 'search',
+      application: destApp,
+      action: 'open_booking_destination',
+      target: rawBooking,
+      searchQuery: rawBooking,
+      externalUrl: destUrl,
+      externalLabel: `Open ${destApp}`,
+      messageContent: null,
+      locationIntent: 'none',
+      requiredParameters: [],
+      missingParameters: [],
+      confirmationRequired: true,
+      requiresLocation: false,
+      executionStatus: 'awaiting_confirmation',
+      capabilityNote:
+        'Opens the official destination. Signing in, selecting options, and paying require your participation.',
+    };
+    return {
+      matched: true,
+      task,
+      replyText:
+        lang === 'hi'
+          ? `मैं ${rawBooking} के लिए आधिकारिक वेबसाइट (${destApp}) खोल सकती हूँ। लॉगिन करना, विकल्प चुनना और भुगतान आपको स्वयं करना होगा। क्या मैं इसे खोलूँ?`
+          : lang === 'kn'
+            ? `${rawBooking} ಗಾಗಿ ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ (${destApp}) ತೆರೆಯಬಹುದು. ಲಾಗಿನ್, ಆಯ್ಕೆ ಮತ್ತು ಪಾವತಿಯನ್ನು ನೀವೇ ಪೂರ್ಣಗೊಳಿಸಬೇಕು. ನಾನು ಇದನ್ನು ತೆರೆಯಲೇ?`
+            : `I can open ${destApp} for ${rawBooking}. Signing in, choosing your options, and completing payment require your direct participation. Would you like me to open it?`,
+    };
+  }
 
   // P4. Scholarship Discovery Intent (checked BEFORE welfare application_task so scholarships never open Senior Welfare Form)
   if (
@@ -716,14 +1024,19 @@ export function parseNaturalCommand(
         requiredParameters: [],
         missingParameters: [],
         confirmationRequired: false,
-        executionStatus: 'unavailable_on_web',
+        executionStatus: 'ready',
         capabilityNote:
-          'Interactive deterministic Calculator available in Sahaaya Demo Mode.',
+          'Built-in deterministic Calculator available directly inside Sahaaya.',
       };
       return {
         matched: true,
         task,
-        replyText: buildCapabilityReply('app_launch', 'Calculator', lang),
+        replyText:
+          lang === 'hi'
+            ? 'कैलकुलेटर खोल रही हूँ।'
+            : lang === 'kn'
+              ? 'ಕ್ಯಾಲ್ಕುಲೇಟರ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ.'
+              : 'Opening Calculator.',
       };
     }
 
@@ -755,7 +1068,7 @@ export function parseNaturalCommand(
     };
   }
 
-  // P5b. Unsupported Native System Alarms (EN / HI / KN — never falsely claim an alarm was created)
+  // P5b. Native System Alarms (EN / HI / KN — slot-fill missing time/date first, then explain browser limit & offer Calendar reminder)
   if (
     /\b(?:set|create|put|add|turn\s+on|schedule)\b.*\balarms?\b|\balarms?\s+(?:for|at)\b|\bwake\s+me\s+up\b/i.test(
       lower
@@ -765,9 +1078,15 @@ export function parseNaturalCommand(
     /ಅಲರಾಂ|ಅಲಾರಂ|ಅಲಾರಾಂ/.test(text) ||
     /(?:ಗಂಟೆಗೆ|ನಾಳೆ|ಇಂದು|ಬೆಳಗ್ಗೆ|ಬೆಳಿಗ್ಗೆ|ನನ್ನನ್ನು).*ಎಬ್ಬಿಸಿ/.test(text)
   ) {
-    const timeDetails = extractTimeDetailsFromText(text);
+    const timeDetails = extractTimeDetailsFromText(text, {
+      allowPeriodOnlyFallback: false,
+    });
     const extractedTime = timeDetails.time24;
     const extractedDate = extractDateFromText(text);
+    const missingAlarmSlots: Array<'time' | 'date'> = [];
+    if (!extractedTime) missingAlarmSlots.push('time');
+    if (!extractedDate.date) missingAlarmSlots.push('date');
+
     const alarmSummaryParts: string[] = [];
     if (extractedDate.label) alarmSummaryParts.push(extractedDate.label);
     if (extractedTime) alarmSummaryParts.push(extractedTime);
@@ -776,6 +1095,8 @@ export function parseNaturalCommand(
       alarmSummaryParts.length > 0
         ? `Alarm (${alarmSummaryParts.join(' · ')})`
         : 'System Alarm';
+
+    const hasAllAlarmSlots = missingAlarmSlots.length === 0;
     const task: AssistantTask = {
       id: createTaskId(),
       rawInstruction: text,
@@ -792,22 +1113,23 @@ export function parseNaturalCommand(
         dateLabel: extractedDate.label,
         period: timeDetails.period,
       },
-      requiredParameters: [],
-      missingParameters: [],
+      requiredParameters: ['time', 'date'],
+      missingParameters: missingAlarmSlots,
       confirmationRequired: false,
-      executionStatus: 'unavailable_on_web',
+      executionStatus: hasAllAlarmSlots ? 'unavailable_on_web' : 'needs_info',
       capabilityNote:
         'Browser demo cannot directly set phone system alarms (requires future native Android Clock integration). Offered local Demo Calendar reminder as an alternative.',
     };
     return {
       matched: true,
       task,
-      replyText:
-        lang === 'hi'
-          ? 'यह वेब ब्राउज़र डेमो आपके फ़ोन का असली सिस्टम अलार्म सीधे सेट नहीं कर सकता (इसके लिए भविष्य में Android डिवाइस एकीकरण की आवश्यकता होगी)। विकल्प के रूप में, आप चाहें तो मैं इसे सहाय के स्थानीय डेमो कैलेंडर में एक रिमाइंडर के रूप में जोड़ सकता हूँ।'
-          : lang === 'kn'
-            ? 'ಈ ವೆಬ್ ಬ್ರೌಸರ್ ಡೆಮೊ ನಿಮ್ಮ ಫೋನ್‌ನ ನಿಜವಾದ ಸಿಸ್ಟಮ್ ಅಲಾರಂ ಅನ್ನು ನೇರವಾಗಿ ಇಡಲು ಸಾಧ್ಯವಿಲ್ಲ (ಇದಕ್ಕೆ ಭವಿಷ್ಯದ Android ಸಾಧನ ಏಕೀಕರಣ ಅಗತ್ಯವಿದೆ). ಪರ್ಯಾಯವಾಗಿ, ನೀವು ಬಯಸಿದರೆ ನಾನು ಇದನ್ನು ಸಹಾಯದ ಸ್ಥಳೀಯ ಡೆಮೊ ಕ್ಯಾಲೆಂಡರ್‌ನಲ್ಲಿ ರಿಮೈಂಡರ್ ಆಗಿ ಸೇರಿಸಬಲ್ಲೆ.'
-            : 'This browser demo cannot directly set your phone’s system alarm—that requires future native Android Clock integration. As an alternative, I can add a local reminder in Sahaaya’s Demo Calendar if you would like, without setting a real phone alarm.',
+      replyText: hasAllAlarmSlots
+        ? buildAlarmUnavailablePrompt(
+            extractedDate.label || extractedDate.date!,
+            formatAlarmTimeDisplay(extractedTime!, timeDetails.period),
+            lang
+          )
+        : buildAlarmSlotPrompt(missingAlarmSlots, lang),
     };
   }
 
@@ -852,6 +1174,7 @@ export function parseNaturalCommand(
   if (calRes.matched) {
     const needsClarification =
       calRes.subAction === 'add_event' && calRes.missingSlots.length > 0;
+    const isDeleteEvent = calRes.subAction === 'delete_event';
     const task: AssistantTask = {
       id: createTaskId(),
       rawInstruction: text,
@@ -863,7 +1186,7 @@ export function parseNaturalCommand(
           ? 'add_calendar_event'
           : calRes.subAction === 'edit_event'
             ? 'edit_calendar_event'
-            : calRes.subAction === 'delete_event'
+            : isDeleteEvent
               ? 'delete_calendar_event'
               : calRes.subAction === 'show_upcoming'
                 ? 'show_calendar_events'
@@ -881,15 +1204,25 @@ export function parseNaturalCommand(
       requiredParameters:
         calRes.subAction === 'add_event' ? ['date', 'time'] : [],
       missingParameters: needsClarification ? calRes.missingSlots : [],
-      confirmationRequired: false,
-      executionStatus: needsClarification ? 'needs_info' : 'ready',
+      confirmationRequired: isDeleteEvent,
+      executionStatus: needsClarification
+        ? 'needs_info'
+        : isDeleteEvent
+          ? 'awaiting_confirmation'
+          : 'ready',
       capabilityNote:
-        'Simulated local browser Calendar only. Never creates real phone calendar events or alarms.',
+        'Local browser Calendar in Sahaaya. Never modifies your external Google Calendar or sets native phone alarms.',
     };
+    const deleteConfirmReply =
+      lang === 'hi'
+        ? `क्या मैं आपके सहाय कैलेंडर से "${calRes.title || 'अपॉइंटमेंट'}" हटा दूँ?`
+        : lang === 'kn'
+          ? `ನಿಮ್ಮ ಸಹಾಯ ಕ್ಯಾಲೆಂಡರ್‌ನಿಂದ "${calRes.title || 'ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್'}" ಅನ್ನು ಅಳಿಸಲೇ?`
+          : `Delete "${calRes.title || 'appointment'}" from your Sahaaya calendar?`;
     return {
       matched: true,
       task,
-      replyText: buildCalendarPrompt(calRes, lang),
+      replyText: isDeleteEvent ? deleteConfirmReply : buildCalendarPrompt(calRes, lang),
     };
   }
 
@@ -1290,9 +1623,15 @@ export function parseNaturalCommand(
   const isBirthdayOrWishMsg =
     !/\byoutube\b/i.test(lower) &&
     (/\b(?:wish|congratulate)\s+(?:my\s+)?[a-zA-Z\u0900-\u097F\u0C80-\u0CFF]+/i.test(lower) ||
-      /\btell\s+(?:my\s+)?(?:daughter|son|wife|husband|friend|mother|father|sister|brother|uncle|aunt|[A-Z][a-z]+)\s+(?:that\s+)?/i.test(
+      /\btell\s+(?:my\s+)?(?:daughter|son|wife|husband|friend|mother|father|sister|brother|uncle|aunt)\b(?!\s+about\b)/i.test(
         commandCore
       ) ||
+      (/\b[Tt]ell\s+[A-Z][a-z]{1,20}\s+(?:that\s+|i\b|we\b|you\b|to\b|happy\b|good\b|please\b)/i.test(
+        commandCore
+      ) &&
+        !/\btell\s+(?:me|us|a|an|the|about|how|what|why|when|where|who|more|something|anything)\b/i.test(
+          commandCore
+        )) ||
       /जन्मदिन\s*की\s*शुभकामना|संदेश\s*भेज|व्हाट्सएप\s*संदेश/.test(text) ||
       /ಹುಟ್ಟುಹಬ್ಬದ\s*ಶುಭಾಶಯ|ಸಂದೇಶ\s*ಕಳುಹಿಸಿ|ವಾಟ್ಸಾಪ್\s*ಸಂದೇಶ/.test(text));
 
@@ -1573,6 +1912,7 @@ export function parseNaturalCommand(
   const spotifyRes = extractSpotifyCommand(commandCore, text);
   if (spotifyRes.matched) {
     const hasTopic = Boolean(spotifyRes.query && spotifyRes.query.length >= 2);
+    const needsQuery = spotifyRes.isSearch && !hasTopic;
     const task: AssistantTask = {
       id: createTaskId(),
       rawInstruction: text,
@@ -1580,32 +1920,38 @@ export function parseNaturalCommand(
       intent: spotifyRes.isSearch ? 'search' : 'app_launch',
       application: 'Spotify',
       action: spotifyRes.isSearch ? 'search_spotify' : hasTopic ? 'play_music' : 'open_website',
-      target: hasTopic ? spotifyRes.query : 'Spotify',
+      target: hasTopic ? spotifyRes.query : needsQuery ? null : 'Spotify',
       searchQuery: hasTopic ? spotifyRes.query : null,
       messageContent: null,
       locationIntent: 'none',
-      requiredParameters: [],
-      missingParameters: [],
+      requiredParameters: needsQuery ? ['query'] : [],
+      missingParameters: needsQuery ? ['query'] : [],
       confirmationRequired: true,
       requiresLocation: false,
-      executionStatus: 'awaiting_confirmation',
+      executionStatus: needsQuery ? 'needs_info' : 'awaiting_confirmation',
       capabilityNote:
-        'Spotify preview plays simulated tracks in Demo Mode or opens Spotify Web in Real Browser Mode.',
+        'Opens Spotify Web in Real Browser Mode or plays simulated tracks in Demo Mode.',
     };
     return {
       matched: true,
       task,
-      replyText: hasTopic
+      replyText: needsQuery
         ? lang === 'hi'
-          ? `मैंने Spotify पर "${spotifyRes.query}" खोजने की तैयारी की है। क्या आप आगे बढ़ना चाहते हैं?`
+          ? 'आप Spotify पर कौन-सा गाना या कलाकार खोजना चाहते हैं?'
           : lang === 'kn'
-            ? `Spotify ನಲ್ಲಿ "${spotifyRes.query}" ಹುಡುಕಲು ಸಿದ್ಧಪಡಿಸಿದ್ದೇನೆ. ಮುಂದುವರಿಯೋಣವೇ?`
-            : `I prepared "${spotifyRes.query}" on Spotify. Would you like me to proceed?`
-        : lang === 'hi'
-          ? 'मैंने Spotify डेमो स्क्रीन तैयार की है। क्या आप इसे खोलना चाहेंगे?'
-          : lang === 'kn'
-            ? 'Spotify ಡೆಮೊ ಪರದೆ ಸಿದ್ಧವಾಗಿದೆ. ನಾನು ಇದನ್ನು ತೆರೆಯಲೇ?'
-            : 'I prepared Spotify in the demo screen. Would you like me to open it?',
+            ? 'Spotify ನಲ್ಲಿ ನೀವು ಯಾವ ಹಾಡು ಅಥವಾ ಗಾಯಕರನ್ನು ಹುಡುಕಲು ಬಯಸುತ್ತೀರಿ?'
+            : 'What song or artist would you like to find on Spotify?'
+        : hasTopic
+          ? lang === 'hi'
+            ? `मैंने Spotify पर "${spotifyRes.query}" खोजने की तैयारी की है। क्या आप आगे बढ़ना चाहते हैं?`
+            : lang === 'kn'
+              ? `Spotify ನಲ್ಲಿ "${spotifyRes.query}" ಹುಡುಕಲು ಸಿದ್ಧಪಡಿಸಿದ್ದೇನೆ. ಮುಂದುವರಿಯೋಣವೇ?`
+              : `I prepared "${spotifyRes.query}" on Spotify. Would you like me to proceed?`
+          : lang === 'hi'
+            ? 'मैंने Spotify डेमो स्क्रीन तैयार की है। क्या आप इसे खोलना चाहेंगे?'
+            : lang === 'kn'
+              ? 'Spotify ಡೆಮೊ ಪರದೆ ಸಿದ್ಧವಾಗಿದೆ. ನಾನು ಇದನ್ನು ತೆರೆಯಲೇ?'
+              : 'I prepared Spotify in the demo screen. Would you like me to open it?',
     };
   }
 
@@ -1802,11 +2148,11 @@ export function parseNaturalCommand(
 
     let cleanedQuery = commandCore
       .replace(
-        /^(?:search\s+google\s+for|search\s+youtube\s+for|search\s+google|search\s+youtube|search\s+for|search|find\s+information\s+about|find|locate|look\s+up|where\s+can\s+i\s+find|where\s+(?:is|are)|show\s+me|show)(?:\s+|$)/i,
+        /^(?:search\s+google\s+for|search\s+in\s+google(?:\s+for)?|search\s+youtube\s+for|search\s+in\s+youtube(?:\s+for)?|search\s+google|search\s+youtube|search\s+for|search|find\s+information\s+about|find|locate|look\s+up|where\s+can\s+i\s+find|where\s+(?:is|are)|show\s+me|show)(?:\s+|$)/i,
         ''
       )
       .replace(/^(?:for|about)\s+/i, '')
-      .replace(/\s+on\s+(?:google|youtube|maps|google\s+maps)[.!?]*$/i, '')
+      .replace(/\s+(?:on|in)\s+(?:google|youtube|maps|google\s+maps)[.!?]*$/i, '')
       .replace(/[.!?]+$/, '')
       .trim();
 
@@ -1822,14 +2168,71 @@ export function parseNaturalCommand(
     }
     cleanedQuery = cleanedQuery.replace(/^(?:a|an|the)\s+/i, '').trim();
 
+    // Generic recipe/topic prompt without specific item ("Can you search in Google recipe?", "Find a recipe")
+    const isBareRecipeAsk = /^(?:a\s+)?recipes?$/i.test(cleanedQuery);
+    if (isBareRecipeAsk && !isYouTubeSearch) {
+      const task: AssistantTask = {
+        id: createTaskId(),
+        rawInstruction: text,
+        normalizedInstruction: commandCore,
+        intent: 'search',
+        application: 'Google Search',
+        action: 'web_search',
+        target: null,
+        searchQuery: null,
+        messageContent: null,
+        locationIntent: 'none',
+        topicContext: { domain: 'recipe' },
+        requiredParameters: ['query'],
+        missingParameters: ['query'],
+        confirmationRequired: true,
+        requiresLocation: false,
+        executionStatus: 'needs_info',
+        capabilityNote: 'Waiting for the dish or recipe name before searching Google.',
+      };
+      return {
+        matched: true,
+        task,
+        replyText: buildSearchQuestion(lang, 'recipe'),
+      };
+    }
+
     const isGenericPlaceholder = /^(something|anything|stuff|things|it|this|that)$/i.test(
       cleanedQuery
     );
     const hasQuery = cleanedQuery.length >= 2 && !isGenericPlaceholder;
+
+    const hasExplicitPlacePrep =
+      /\b(?:near|in|at|around)\s+[A-Z][\w\s,.-]+$/i.test(cleanedQuery) &&
+      !/\bnear\s+me\b/i.test(cleanedQuery) &&
+      (/\b(?:near|in|at|around)\s+[A-Z]/i.test(cleanedQuery) &&
+        (/\b(?:hospital|hospitals|pharmacy|pharmacies|restaurant|restaurants|hotel|hotels|cafe|cafes|atm|atms|bank|clinic|store|stores|grocery|petrol|subway|mcdonald|kfc|domino|pizza|bakery|temple|park|station|stations|bus\s+stop|airport|mall|market|places?|maps)\b/i.test(
+          commandCoreLower
+        ) ||
+          /\b(?:near|around)\s+[A-Z][a-z]+/.test(cleanedQuery)));
+
+    let businessOrCategory: string | null = hasQuery ? cleanedQuery : null;
+    let explicitLocation: string | null = null;
+    if (hasQuery && hasExplicitPlacePrep && !isGoogle && !isYouTubeSearch) {
+      const placeSplit = cleanedQuery.match(
+        /^(.+?)\s+(?:near|in|at|around)\s+(.+)$/i
+      );
+      if (placeSplit && placeSplit[1].trim() && placeSplit[2].trim()) {
+        businessOrCategory = normalizePlaceNamePronunciation(placeSplit[1].trim());
+        explicitLocation = normalizePlaceNamePronunciation(placeSplit[2].trim());
+        cleanedQuery = normalizePlaceNamePronunciation(cleanedQuery);
+      }
+    } else if (hasQuery && isNearby && !isYouTubeSearch && !isGoogle) {
+      businessOrCategory = cleanedQuery;
+      explicitLocation = null;
+    }
+
+    const useMaps = (isNearby || hasExplicitPlacePrep) && !isYouTubeSearch && !isGoogle;
+    const finalHasQuery = cleanedQuery.length >= 2 && !isGenericPlaceholder;
     const targetDisplay =
-      hasQuery && /^search\s+for\s+hospitals\s+near\s+me[.!?]*$/i.test(commandCore)
+      finalHasQuery && /^search\s+for\s+hospitals\s+near\s+me[.!?]*$/i.test(commandCore)
         ? 'hospitals near me'
-        : hasQuery
+        : finalHasQuery
           ? cleanedQuery
           : null;
     const task: AssistantTask = {
@@ -1839,20 +2242,30 @@ export function parseNaturalCommand(
       intent: 'search',
       application: isYouTubeSearch
         ? 'YouTube'
-        : isNearby && !isGoogle
+        : useMaps
           ? 'Google Maps'
           : 'Google Search',
       action: isYouTubeSearch ? 'search_youtube' : 'web_search',
       target: targetDisplay,
-      searchQuery: hasQuery ? cleanedQuery : null,
-      externalUrl: isYouTubeSearch && hasQuery ? buildYouTubeSearchUrl(cleanedQuery) : undefined,
+      searchQuery: finalHasQuery ? cleanedQuery : null,
+      externalUrl: isYouTubeSearch && finalHasQuery ? buildYouTubeSearchUrl(cleanedQuery) : undefined,
       messageContent: null,
-      locationIntent: isNearby && !isYouTubeSearch ? 'nearby' : 'none',
-      requiresLocation: isNearby && !isYouTubeSearch && !isGoogle,
+      locationIntent: isYouTubeSearch
+        ? 'none'
+        : isNearby && !isGoogle
+          ? 'nearby'
+          : explicitLocation
+            ? 'explicit_place'
+            : 'none',
+      locationContext:
+        useMaps && finalHasQuery
+          ? { businessOrCategory, location: explicitLocation }
+          : null,
+      requiresLocation: isNearby && !isYouTubeSearch && !isGoogle && !explicitLocation,
       requiredParameters: ['query'],
-      missingParameters: hasQuery ? [] : ['query'],
+      missingParameters: finalHasQuery ? [] : ['query'],
       confirmationRequired: true,
-      executionStatus: hasQuery ? 'awaiting_confirmation' : 'needs_info',
+      executionStatus: finalHasQuery ? 'awaiting_confirmation' : 'needs_info',
       capabilityNote:
         'Search is confirmed before opening or demonstrating results.',
     };
@@ -1860,7 +2273,7 @@ export function parseNaturalCommand(
     return {
       matched: true,
       task,
-      replyText: hasQuery
+      replyText: finalHasQuery
         ? buildSearchConfirmQuestion(cleanedQuery, lang)
         : buildSearchQuestion(lang),
     };
@@ -1955,7 +2368,7 @@ export function parseNaturalCommand(
     }
   }
 
-  // G. General Conversation (deterministic, zero-API natural responses)
+  // G. General Conversation & Everyday Assistance (deterministic, zero-API natural responses)
   if (
     /^(hello|hi|hey|namaste|good morning|good afternoon|good evening)\b/i.test(
       lower
@@ -1982,10 +2395,10 @@ export function parseNaturalCommand(
       task,
       replyText:
         lang === 'hi'
-          ? 'नमस्ते! मैं ठीक हूँ और आपकी मदद के लिए तैयार हूँ। आप मुझसे कुछ खोजने, वेबसाइट खोलने, संदेश तैयार करने या फॉर्म भरने के लिए कह सकते हैं।'
+          ? 'नमस्ते! मैं ठीक हूँ। बताइए, आज मैं आपकी क्या मदद कर सकती हूँ?'
           : lang === 'kn'
-            ? 'ನಮಸ್ಕಾರ! ನಾನು ಚೆನ್ನಾಗಿದ್ದೇನೆ ಮತ್ತು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಲು ಸಿದ್ಧನಿದ್ದೇನೆ. ನೀವು ಮಾಹಿತಿ ಹುಡುಕಲು, ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಲು, ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಲು ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಲು ಕೇಳಬಹುದು.'
-            : "Hello! I'm doing well and ready to help. You can ask me to search for something, open a website like YouTube, prepare a WhatsApp message, explain this page, or help you with a form.",
+            ? 'ನಮಸ್ಕಾರ! ನಾನು ಚೆನ್ನಾಗಿದ್ದೇನೆ. ಇಂದು ನಾನು ನಿಮಗೆ ಏನು ಸಹಾಯ ಮಾಡಲಿ?'
+            : "Hello! I'm doing well. What would you like help with today?",
     };
   }
 
@@ -2016,10 +2429,10 @@ export function parseNaturalCommand(
       task,
       replyText:
         lang === 'hi'
-          ? 'मैं सहाय हूँ—एक आवाज़-आधारित डिजिटल सहायक। मैं आपके कहने पर YouTube या Google जैसी वेबसाइट खोलने, नज़दीकी अस्पताल या जानकारी खोजने, WhatsApp संदेश तैयार करने, स्क्रीन समझाने और कल्याण आवेदन फ़ॉर्म भरने में मदद कर सकती हूँ।'
+          ? 'मैं सहाय हूँ—आपकी आवाज़-आधारित डिजिटल सहायक। आप मुझसे सामान्य बातचीत कर सकते हैं, सवाल पूछ सकते हैं, इंटरव्यू या यात्रा की योजना बना सकते हैं, Google या YouTube पर खोज सकते हैं, संदेश तैयार कर सकते हैं, भाषा बदल सकते हैं या फ़ॉर्म भर सकते हैं।'
           : lang === 'kn'
-            ? 'ನಾನು ಸಹಾಯಾ—ಧ್ವನಿ-ಆಧಾರಿತ ಡಿಜಿಟಲ್ ಸಹಾಯಕ. ನೀವು ಹೇಳಿದಂತೆ YouTube ಅಥವಾ Google ನಂತಹ ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಲು, ಹತ್ತಿರದ ಆಸ್ಪತ್ರೆ ಅಥವಾ ಮಾಹಿತಿ ಹುಡುಕಲು, WhatsApp ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಲು, ಪರದೆ ವಿವರಿಸಲು ಮತ್ತು ಕಲ್ಯಾಣ ಅರ್ಜಿ ಭರ್ತಿ ಮಾಡಲು ನಾನು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ.'
-            : "I'm Sahaaya, a voice-first digital accessibility assistant. I can help you open websites like YouTube or Google, search for nearby hospitals or information, prepare WhatsApp messages for you to review, explain what's on this page, or help you fill out a welfare form.",
+            ? 'ನಾನು ಸಹಾಯಾ—ನಿಮ್ಮ ಧ್ವನಿ-ಆಧಾರಿತ ಡಿಜಿಟಲ್ ಸಹಾಯಕ. ನೀವು ನನ್ನೊಂದಿಗೆ ಸಹಜವಾಗಿ ಮಾತನಾಡಬಹುದು, ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಬಹುದು, ಯೋಜನೆ ಮಾಡಬಹುದು, Google ಅಥವಾ YouTube ನಲ್ಲಿ ಹುಡುಕಬಹುದು, ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಬಹುದು, ಭಾಷೆ ಬದಲಾಯಿಸಬಹುದು ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಬಹುದು.'
+            : "I'm Sahaaya, your conversational voice assistant. Ask me everyday questions, brainstorm or plan your day, search Google, YouTube, or Maps, draft messages, manage calendar reminders, switch languages, or get step-by-step help anytime.",
     };
   }
 
@@ -2048,10 +2461,10 @@ export function parseNaturalCommand(
       task,
       replyText:
         lang === 'hi'
-          ? 'चिंता न करें, आराम से समय लें। आप बस एक सरल वाक्य बोलें या लिखें—जैसे "Open YouTube", "Search for nearby hospitals", "Prepare a WhatsApp message", या "Explain what is on this page"।'
+          ? 'चिंता न करें, आराम से समय लें। आप बस अपनी सामान्य भाषा में बताइए कि आपको किस काम में मदद चाहिए—चाहे वह कोई सवाल हो, जानकारी खोजना हो, या संदेश लिखना हो।'
           : lang === 'kn'
-            ? 'ಚಿಂತಿಸಬೇಡಿ, ನಿಧಾನವಾಗಿ ಪ್ರಯತ್ನಿಸಿ. ನೀವು ಸರಳವಾಗಿ ಹೀಗೆ ಹೇಳಬಹುದು ಅಥವಾ ಟೈಪ್ ಮಾಡಬಹುದು—"Open YouTube", "Search for nearby hospitals", "Prepare a WhatsApp message", ಅಥವಾ "Explain what is on this page".'
-            : 'Take your time—I am here to make things simple. Just tell me what you would like to do, such as "Open YouTube", "Search for nearby hospitals", "Prepare a message", "Explain what is on this page", or "Help me fill out a form".',
+            ? 'ಚಿಂತಿಸಬೇಡಿ, ನಿಧಾನವಾಗಿ ಹೇಳಿ. ನಿಮಗೆ ಯಾವ ವಿಷಯದಲ್ಲಿ ಸಹಾಯ ಬೇಕೋ ಅದನ್ನು ಸಹಜವಾಗಿ ಕೇಳಿ—ಪ್ರಶ್ನೆಗಳಿರಲಿ, ಹುಡುಕಾಟವಿರಲಿ ಅಥವಾ ಸಂದೇಶ ಬರೆಯುವುದಿರಲಿ.'
+            : 'Take your time—I am right here to help. Just tell me in your own words what you are trying to do, whether it is a question, a search, a message, or planning something.',
     };
   }
 
@@ -2074,11 +2487,20 @@ export function parseNaturalCommand(
       task,
       replyText:
         lang === 'hi'
-          ? 'आपका स्वागत है! बताइए, क्या मैं आपकी कोई और मदद कर सकती हूँ?'
+          ? 'आपका स्वागत है! बताइए, और किस चीज़ में मदद करूँ?'
           : lang === 'kn'
-            ? 'ನಿಮಗೆ ಸ್ವಾಗತ! ನಾನು ನಿಮಗೆ ಬೇರೆ ಯಾವ ಸಹಾಯ ಮಾಡಲಿ?'
-            : "You're very welcome! Let me know what else you would like help with.",
+            ? 'ನಿಮಗೆ ಸ್ವಾಗತ! ಮುಂದೆ ನಾನು ಯಾವ ಸಹಾಯ ಮಾಡಲಿ?'
+            : "You're very welcome! Let me know what else you'd like help with.",
     };
+  }
+
+  // G2. General-Purpose Conversational Questions, Interview Prep, Planning, Knowledge & Everyday Chat
+  // Guard: keep hardware FM radio request returning matched: false so buildGeneralFallbackResponse handles it cleanly
+  if (!/\bfrom\s+my\s+radio\b/i.test(lower)) {
+    const convMatch = resolveConversationalTopic(text, commandCore, lang, null);
+    if (convMatch) {
+      return convMatch;
+    }
   }
 
   return {
@@ -2088,18 +2510,769 @@ export function parseNaturalCommand(
   };
 }
 
+export function resolveConversationalTopic(
+  rawText: string,
+  commandCore: string,
+  lang: LanguageCode = 'en',
+  activeTopic?: {
+    domain: string;
+    subtopic?: string | null;
+    detail?: string | null;
+    turnCount?: number;
+  } | null
+): CommandParseResult | null {
+  const text = rawText.trim();
+  const lower = text.toLowerCase();
+  const coreLower = commandCore.toLowerCase();
+
+  // 1. Continue an active conversational topic (e.g. Interview prep -> "It's for an AI internship.")
+  if (activeTopic?.domain === 'interview') {
+    const isPracticeReq =
+      /^(?:yes|yeah|sure|ok|okay|please)\b|\b(?:practice|mock|question|ask\s+me|tips?|checklist)\b|अभ्यास|ಪ್ರಶ್ನೆ/i.test(
+        lower
+      );
+    const cleanedRole = text
+      .replace(/^(?:it(?:'s|\s+is)\s+(?:for\s+)?(?:an?|the)?\s*|(?:for\s+)?(?:an?|the)\s+)/i, '')
+      .replace(/[.!?।]+$/g, '')
+      .trim();
+
+    if (isPracticeReq && activeTopic.subtopic) {
+      const role = activeTopic.subtopic;
+      const isAi = /\bai\b|artificial intelligence|machine learning|data science/i.test(role);
+      const reply = isAi
+        ? 'Here is a great practice question for your AI internship interview: "Walk me through an AI or ML project you built—what problem did it solve, how did you evaluate it, and what would you improve next?" Take a moment to structure your answer in 3 parts: problem, approach, and result.'
+        : `Here is a practice question for your ${role} interview: "Tell me about a time you solved a tricky problem or learned something new quickly." Keep your answer concise: situation, what you did, and the outcome.`;
+      return {
+        matched: true,
+        task: {
+          id: createTaskId(),
+          rawInstruction: text,
+          intent: 'general_conversation',
+          application: 'Sahaaya',
+          action: 'conversational_topic',
+          target: `${role} practice`,
+          topicContext: {
+            domain: 'interview',
+            subtopic: role,
+            detail: activeTopic.detail,
+            turnCount: (activeTopic.turnCount || 1) + 1,
+          },
+          externalUrl: buildYouTubeSearchUrl(`${role} interview preparation`),
+          externalLabel: `Watch ${role} interview tips on YouTube`,
+          messageContent: null,
+          requiredParameters: [],
+          missingParameters: [],
+          confirmationRequired: false,
+          executionStatus: 'executed_in_web',
+        },
+        replyText: reply,
+      };
+    }
+
+    if (cleanedRole.length >= 2) {
+      const isAi = /\bai\b|artificial intelligence|machine learning|ml|data science/i.test(
+        cleanedRole
+      );
+      const reply = isAi
+        ? lang === 'hi'
+          ? `${cleanedRole} इंटरव्यू के लिए तीन मुख्य बातों पर ध्यान दें: 1) Python और ML की बुनियादी बातें (overfitting, precision/recall), 2) अपने 1–2 प्रोजेक्ट स्पष्ट समझाना, और 3) इस कंपनी में काम करने की वजह। क्या हम एक अभ्यास प्रश्न आज़माएँ?`
+          : lang === 'kn'
+            ? `${cleanedRole} ಸಂದರ್ಶನಕ್ಕೆ ಈ 3 ಅಂಶಗಳನ್ನು ಸಿದ್ಧಪಡಿಸಿ: 1) Python ಮತ್ತು ML ಮೂಲಭೂತ ಅಂಶಗಳು, 2) ನಿಮ್ಮ 1–2 ಪ್ರಾಜೆಕ್ಟ್‌ಗಳನ್ನು ಸರಳವಾಗಿ ವಿವರಿಸುವುದು, ಮತ್ತು 3) ಈ ಇಂಟರ್ನ್‌ಶಿಪ್ ಏಕೆ ಬೇಕು ಎಂಬುದು. ನಾನು ಒಂದು ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆ ಕೇಳಲೇ?`
+            : `Great—for an ${cleanedRole} interview, focus on three things: 1) Core fundamentals like Python, data handling, and preventing overfitting, 2) Explaining 1–2 projects clearly (problem, your role, and metrics), and 3) Why you're excited about the team. Want to try a practice question, or search YouTube for ${cleanedRole} prep?`
+        : lang === 'hi'
+          ? `${cleanedRole} इंटरव्यू के लिए अपनी मुख्य ताकतों, 1–2 उदाहरणों और भूमिका से जुड़े मूल प्रश्नों को दोहराएँ। क्या आप एक अभ्यास प्रश्न पूछवाना चाहेंगे?`
+          : lang === 'kn'
+            ? `${cleanedRole} ಸಂದರ್ಶನಕ್ಕೆ ನಿಮ್ಮ ಪ್ರಮುಖ ಕೌಶಲ್ಯಗಳು, 1–2 ಉದಾಹರಣೆಗಳು ಮತ್ತು ಮೂಲ ಪ್ರಶ್ನೆಗಳನ್ನು ಪುನರಾವರ್ತಿಸಿ. ನಾನು ಒಂದು ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆ ಕೇಳಲೇ?`
+            : `Got it—for a ${cleanedRole} interview, prepare a crisp 60-second introduction, two real examples of work you're proud of, and two thoughtful questions to ask the interviewer. Would you like a practice question?`;
+
+      return {
+        matched: true,
+        task: {
+          id: createTaskId(),
+          rawInstruction: text,
+          intent: 'general_conversation',
+          application: 'Sahaaya',
+          action: 'conversational_topic',
+          target: `${cleanedRole} interview preparation`,
+          topicContext: {
+            domain: 'interview',
+            subtopic: cleanedRole,
+            detail: activeTopic.detail,
+            turnCount: (activeTopic.turnCount || 1) + 1,
+          },
+          externalUrl: buildSearchUrl(`${cleanedRole} interview questions and tips`, false),
+          externalLabel: `Search ${cleanedRole} interview tips`,
+          messageContent: null,
+          requiredParameters: [],
+          missingParameters: [],
+          confirmationRequired: false,
+          executionStatus: 'executed_in_web',
+        },
+        replyText: reply,
+      };
+    }
+  }
+
+  // 2. Start Interview Prep Topic ("I have an interview tomorrow.", "Can you help me with my interview?")
+  if (
+    /\b(?:interview|job\s+interview|internship\s+interview)\b/i.test(lower) ||
+    /इंटरव्यू|साक्षात्कार/.test(text) ||
+    /ಸಂದರ್ಶನ|ಇಂಟರ್ವ್ಯೂ/.test(text)
+  ) {
+    const inlineRole = text.match(
+      /\bfor\s+(?:an?\s+|the\s+)?([a-zA-Z\s]{2,35}?)\s+interview\b/i
+    );
+    const hasAi = /\bai\b|artificial intelligence|internship/i.test(lower);
+    const detail = /\btomorrow\b|कल|ನಾಳೆ/i.test(lower) ? 'tomorrow' : null;
+
+    if (inlineRole && inlineRole[1].trim().length >= 2) {
+      return resolveConversationalTopic(
+        inlineRole[1].trim(),
+        commandCore,
+        lang,
+        { domain: 'interview', detail, turnCount: 0 }
+      );
+    }
+
+    const reply =
+      lang === 'hi'
+        ? `बिल्कुल!${detail ? ' कल के इंटरव्यू के लिए शुभकामनाएँ।' : ''} यह किस पद या विषय का इंटरव्यू है? मैं आपको अभ्यास प्रश्न और तैयारी के सुझाव दे सकती हूँ।`
+        : lang === 'kn'
+          ? `ಖಂಡಿತ!${detail ? ' ನಾಳಿನ ಸಂದರ್ಶನಕ್ಕೆ ಶುಭಾಶಯಗಳು.' : ''} ಇದು ಯಾವ ಹುದ್ದೆ ಅಥವಾ ವಿಷಯದ ಸಂದರ್ಶನ? ನಾನು ನಿಮಗೆ ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆಗಳು ಮತ್ತು ಸಲಹೆಗಳನ್ನು ನೀಡಬಲ್ಲೆ.`
+          : hasAi && /\binternship\b/i.test(lower)
+            ? `For an AI internship interview, focus on Python & ML basics, clear explanations of your projects, and why you want to learn with their team. Want to try a practice question?`
+            : detail
+              ? `Good luck with your interview ${detail}! Of course I can help—what kind of role or subject is it for?`
+              : 'Of course. What kind of interview is it?';
+
+    return {
+      matched: true,
+      task: {
+        id: createTaskId(),
+        rawInstruction: text,
+        intent: 'general_conversation',
+        application: 'Sahaaya',
+        action: 'conversational_topic',
+        target: 'Interview preparation',
+        topicContext: {
+          domain: 'interview',
+          subtopic: hasAi && /\binternship\b/i.test(lower) ? 'AI internship' : null,
+          detail,
+          turnCount: 1,
+        },
+        messageContent: null,
+        requiredParameters: [],
+        missingParameters: [],
+        confirmationRequired: false,
+        executionStatus: 'executed_in_web',
+      },
+      replyText: reply,
+    };
+  }
+
+  // 3. Current Time / Date / Day
+  if (
+    /\bwhat(?:'s|\s+is)?\s+(?:the\s+)?time(?:\s+now)?\b|\bcurrent\s+time\b|कितने\s+बजे|समय\s+क्या\s+हुआ|ಸಮಯ\s+ಎಷ್ಟು/i.test(
+      lower
+    )
+  ) {
+    const nowStr = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    return {
+      matched: true,
+      task: {
+        id: createTaskId(),
+        rawInstruction: text,
+        intent: 'general_conversation',
+        application: 'Sahaaya',
+        action: 'answer_time',
+        target: nowStr,
+        messageContent: null,
+        requiredParameters: [],
+        missingParameters: [],
+        confirmationRequired: false,
+        executionStatus: 'executed_in_web',
+      },
+      replyText:
+        lang === 'hi'
+          ? `अभी समय ${nowStr} है।`
+          : lang === 'kn'
+            ? `ಈಗ ಸಮಯ ${nowStr} ಆಗಿದೆ.`
+            : `It is currently ${nowStr}.`,
+    };
+  }
+
+  if (
+    /\bwhat(?:'s|\s+is)?\s+(?:today'?s\s+date|the\s+date|day\s+today|day\s+is\s+it)\b|आज\s+(?:क्या\s+तारीख|कौन\s+सा\s+दिन)|ಇಂದು\s+ಯಾವ\s+(?:ದಿನ|ದಿನಾಂಕ)/i.test(
+      lower
+    )
+  ) {
+    const todayStr = new Date().toLocaleDateString('en-IN', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+    return {
+      matched: true,
+      task: {
+        id: createTaskId(),
+        rawInstruction: text,
+        intent: 'general_conversation',
+        application: 'Sahaaya',
+        action: 'answer_date',
+        target: todayStr,
+        messageContent: null,
+        requiredParameters: [],
+        missingParameters: [],
+        confirmationRequired: false,
+        executionStatus: 'executed_in_web',
+      },
+      replyText:
+        lang === 'hi'
+          ? `आज ${todayStr} है।`
+          : lang === 'kn'
+            ? `ಇಂದು ${todayStr}.`
+            : `Today is ${todayStr}.`,
+    };
+  }
+
+  // 4. Built-in Helpful Everyday Knowledge & Conversational Topics (zero-API)
+  const knowledgeEntries: Array<{
+    test: RegExp;
+    topic: string;
+    en: string;
+    hi: string;
+    kn: string;
+  }> = [
+    {
+      test: /\b(?:what is|explain)\s+(?:ai|artificial intelligence)\b/i,
+      topic: 'Artificial Intelligence',
+      en: 'Artificial Intelligence (AI) is software trained to recognize patterns, understand language or images, and assist with tasks like answering questions, translating speech, or recommending items.',
+      hi: 'आर्टिफिशियल इंटेलिजेंस (AI) ऐसी तकनीक है जो कंप्यूटर को भाषा समझने, पैटर्न पहचानने और सवालों के जवाब देने जैसे कामों में मदद करती है।',
+      kn: 'ಕೃತಕ ಬುದ್ಧಿಮತ್ತೆ (AI) ಎಂದರೆ ಭಾಷೆ, ಚಿತ್ರಗಳನ್ನು ಅರ್ಥಮಾಡಿಕೊಂಡು ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸುವ ಅಥವಾ ಕೆಲಸಗಳಲ್ಲಿ ಸಹಾಯ ಮಾಡುವ ತಂತ್ರಜ್ಞಾನವಾಗಿದೆ.',
+    },
+    {
+      test: /\b(?:what is|how does)\s+upi\b/i,
+      topic: 'UPI Digital Payments',
+      en: 'UPI (Unified Payments Interface) lets you send or receive money instantly between bank accounts using a mobile number, QR code, or UPI ID—always verify the receiver name and never share your UPI PIN.',
+      hi: 'UPI से आप फ़ोन नंबर या QR कोड द्वारा सीधे बैंक खाते से तुरंत पैसे भेज सकते हैं। हमेशा प्राप्तकर्ता का नाम जाँचें और अपना UPI PIN किसी को न बताएँ।',
+      kn: 'UPI ಮೂಲಕ ಫೋನ್ ನಂಬರ್ ಅಥವಾ QR ಕೋಡ್ ಬಳಸಿ ತಕ್ಷಣ ಹಣ ಕಳುಹಿಸಬಹುದು. ಯಾವಾಗಲೂ ಹೆಸರು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ನಿಮ್ಮ UPI PIN ಯಾರಿಗೂ ಹೇಳಬೇಡಿ.',
+    },
+    {
+      test: /\b(?:tell\s+me\s+a\s+joke|joke)\b/i,
+      topic: 'Lighthearted Joke',
+      en: 'Why did the smartphone need glasses? Because it lost all its contacts!',
+      hi: 'स्मार्टफ़ोन को चश्मे की ज़रूरत क्यों पड़ी? क्योंकि उसके सारे कॉन्टैक्ट्स खो गए थे!',
+      kn: 'ಸ್ಮಾರ್ಟ್‌ಫೋನ್‌ಗೆ ಕನ್ನಡಕ ಯಾಕೆ ಬೇಕಾಯಿತು? ಯಾಕೆಂದರೆ ಅದರ ಎಲ್ಲಾ ಕಾಂಟ್ಯಾಕ್ಟ್‌ಗಳು ಕಳೆದುಹೋಗಿದ್ದವು!',
+    },
+    {
+      test: /\b(?:gift\s+ideas?|present\s+for)\b/i,
+      topic: 'Gift Brainstorming',
+      en: 'Thoughtful gift ideas include a photo album or framed family picture, a warm shawl or sweater, a favorite sweet box, an audiobook/music playlist, or spending a meal together. Who is the gift for so I can tailor ideas?',
+      hi: 'अच्छे उपहार के लिए पारिवारिक फ़ोटो फ्रेम, गरम शॉल, पसंदीदा मिठाई या साथ में भोजन का समय बेहतरीन विकल्प हैं। यह उपहार किसके लिए है?',
+      kn: 'ಕುಟುಂಬದ ಫೋಟೋ ಫ್ರೇಮ್, ಬೆಚ್ಚಗಿನ ಶಾಲು, ಇಷ್ಟದ ಸಿಹಿತಿಂಡಿ ಅಥವಾ ಒಟ್ಟಿಗೆ ಊಟ ಮಾಡುವುದು ಉತ್ತಮ ಉಡುಗೊರೆಗಳಾಗಿವೆ. ಈ ಉಡುಗೊರೆ ಯಾರಿಗಾಗಿ?',
+    },
+    {
+      test: /\b(?:recommend|suggest)\s+(?:a\s+)?(?:healthy\s+)?breakfast\b/i,
+      topic: 'Healthy Breakfast Ideas',
+      en: 'Easy, nutritious breakfast options include warm oats with nuts or fruit, idli with sambar, vegetable poha or upma, or a moong dal chilla with curd.',
+      hi: 'सेहतमंद नाश्ते के लिए सब्ज़ी पोहा, उपमा, इडली-सांभर, मूंग दाल चीला या फलों के साथ दलिया अच्छे विकल्प हैं।',
+      kn: 'ಆರೋಗ್ಯಕರ ತಿಂಡಿಗಾಗಿ ತರಕಾರಿ ಉಪ್ಪಿಟ್ಟು, ಇಡ್ಲಿ-ಸಾಂಬಾರ್, ಪೋಹಾ, ಹೆಸರುಬೇಳೆ ದೋಸೆ ಅಥವಾ ಹಣ್ಣುಗಳೊಂದಿಗೆ ಓಟ್ಸ್ ಉತ್ತಮ ಆಯ್ಕೆಗಳಾಗಿವೆ.',
+    },
+  ];
+
+  for (const entry of knowledgeEntries) {
+    if (entry.test.test(lower)) {
+      return {
+        matched: true,
+        task: {
+          id: createTaskId(),
+          rawInstruction: text,
+          intent: 'general_conversation',
+          application: 'Sahaaya',
+          action: 'conversational_answer',
+          target: entry.topic,
+          externalUrl: buildSearchUrl(text, false),
+          externalLabel: `Search "${entry.topic}" on Google`,
+          messageContent: null,
+          requiredParameters: [],
+          missingParameters: [],
+          confirmationRequired: false,
+          executionStatus: 'executed_in_web',
+        },
+        replyText:
+          lang === 'hi' ? entry.hi : lang === 'kn' ? entry.kn : entry.en,
+      };
+    }
+  }
+
+  // 5. Open-ended Questions, Explanations, Planning, Recommendations & Everyday Requests
+  const looksConversational =
+    /\b(?:what|who|where|when|why|how|explain|tell me about|recommend|suggest|brainstorm|plan|ideas?\s+for|tips?\s+for|weather|feeling\s+(?:tired|bored|lonely|worried|happy))\b/i.test(
+      coreLower
+    ) ||
+    text.endsWith('?') ||
+    /क्या|क्यों|कैसे|बताइए|सुझाव|योजना/.test(text) ||
+    /ಏನು|ಯಾಕೆ|ಹೇಗೆ|ತಿಳಿಸಿ|ಸಲಹೆ/.test(text);
+
+  if (looksConversational) {
+    if (/\b(?:feeling\s+tired|tired|bored|lonely)\b/i.test(lower)) {
+      return {
+        matched: true,
+        task: {
+          id: createTaskId(),
+          rawInstruction: text,
+          intent: 'general_conversation',
+          application: 'Sahaaya',
+          action: 'conversational_support',
+          target: 'Everyday Conversation',
+          messageContent: null,
+          requiredParameters: [],
+          missingParameters: [],
+          confirmationRequired: false,
+          executionStatus: 'executed_in_web',
+        },
+        replyText:
+          lang === 'hi'
+            ? 'थोड़ा आराम करना और पानी पीना अच्छा रहेगा। चाहें तो मैं आपके लिए सुकून भरा संगीत चला सकती हूँ या हम किसी हल्के विषय पर बात कर सकते हैं।'
+            : lang === 'kn'
+              ? 'ಸ್ವಲ್ಪ ವಿಶ್ರಾಂತಿ ತೆಗೆದುಕೊಂಡು ನೀರು ಕುಡಿಯಿರಿ. ಬೇಕಿದ್ದರೆ ನಾನು ನಿಮಗಾಗಿ ಹಿತವಾದ ಸಂಗೀತ ಹುಡುಕಬಹುದು ಅಥವಾ ನಾವು ಹೀಗೆಯೇ ಮಾತನಾಡಬಹುದು.'
+              : 'Take a little rest and have a glass of water. If you would like, I can put on some relaxing music on YouTube or Spotify, or we can chat about whatever is on your mind.',
+      };
+    }
+
+    const cleanTopic = commandCore
+      .replace(
+        /^(?:tell\s+me\s+about|explain|what\s+is|what\s+are|who\s+is|how\s+does|how\s+do\s+i|recommend|suggest|help\s+me\s+plan)\s+/i,
+        ''
+      )
+      .replace(/[?!.।]+$/g, '')
+      .trim();
+    const displayTopic = cleanTopic.length >= 2 ? cleanTopic : text;
+    return {
+      matched: true,
+      task: {
+        id: createTaskId(),
+        rawInstruction: text,
+        intent: 'general_conversation',
+        application: 'Google Search',
+        action: 'conversational_lookup',
+        target: displayTopic,
+        searchQuery: displayTopic,
+        externalUrl: buildSearchUrl(displayTopic, false),
+        externalLabel: `Search "${displayTopic}" on Google`,
+        messageContent: null,
+        requiredParameters: [],
+        missingParameters: [],
+        confirmationRequired: false,
+        executionStatus: 'executed_in_web',
+        capabilityNote:
+          'Prepared a real Google Search link so you can read full, up-to-date details.',
+      },
+      replyText:
+        lang === 'hi'
+          ? `"${displayTopic}" के बारे में जानने के लिए मैंने Google खोज लिंक तैयार किया है—आप चाहें तो कहें "हाँ, खोलो" या ऊपर दिए बटन से देख लें। क्या आप इस विषय पर कुछ और पूछना चाहते हैं?`
+          : lang === 'kn'
+            ? `"${displayTopic}" ಕುರಿತು ವಿವರಗಳನ್ನು ನೋಡಲು Google ಹುಡುಕಾಟ ಲಿಂಕ್ ಸಿದ್ಧಪಡಿಸಿದ್ದೇನೆ. ಇದನ್ನು ತೆರೆಯಬೇಕೆ, ಅಥವಾ ಬೇರೆ ಏನಾದರೂ ಕೇಳಬೇಕೆ?`
+            : `I can help you explore "${displayTopic}". I've prepared a Google search link on screen if you'd like full details—or tell me a bit more about what you need.`,
+    };
+  }
+
+  return null;
+}
+
 export function buildGeneralFallbackResponse(
   rawInstruction: string,
   lang: LanguageCode = 'en'
 ): string {
   const fullUtterance = rawInstruction.trim();
+  const lower = fullUtterance.toLowerCase();
+
+  if (/\bfrom\s+my\s+radio\b|\bfm\s+radio\b/i.test(lower)) {
+    const musicTopic = fullUtterance
+      .replace(/^(?:can\s+you\s+|please\s+)?(?:play|listen\s+to)\s+/i, '')
+      .replace(/\s+(?:from|on)\s+(?:my\s+)?(?:fm\s+)?radio[.!?]*$/i, '')
+      .trim();
+    const label = musicTopic || 'classical music';
+    if (lang === 'hi') {
+      return `मैं वेब ब्राउज़र से फ़ोन का स्थानीय FM रेडियो नहीं चला सकती, लेकिन चाहें तो YouTube या Spotify पर "${label}" खोज सकती हूँ।`;
+    }
+    if (lang === 'kn') {
+      return `ವೆಬ್ ಬ್ರೌಸರ್‌ನಿಂದ ಫೋನ್‌ನ FM ರೇಡಿಯೋ ಚಾಲನೆ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ, ಆದರೆ ಬೇಕಿದ್ದರೆ YouTube ಅಥವಾ Spotify ನಲ್ಲಿ "${label}" ಹುಡುಕಬಹುದು.`;
+    }
+    return `I can't tune into your phone's local FM radio from a browser, but I can search for "${label}" on YouTube or Spotify if you'd like.`;
+  }
+
+  if (fullUtterance.length < 3) {
+    if (lang === 'hi') {
+      return 'माफ़ कीजिए, आपकी बात पूरी नहीं मिली। क्या आप थोड़ा स्पष्ट बता सकते हैं कि आप क्या करना चाहते हैं?';
+    }
+    if (lang === 'kn') {
+      return 'ಕ್ಷಮಿಸಿ, ನಿಮ್ಮ ಮಾತು ಪೂರ್ಣವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ನಿಮಗೆ ಏನು ಬೇಕು ಎಂದು ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೀರಾ?';
+    }
+    return "I didn't quite catch that—could you tell me a little more about what you'd like to do?";
+  }
+
   if (lang === 'hi') {
-    return `मैंने "${fullUtterance}" सुना, लेकिन इस वेब डेमो में मैं इसे सीधे नहीं कर सकता। मैं वेबसाइट खोलने (जैसे YouTube या Google), कुछ खोजने, WhatsApp संदेश तैयार करने, स्क्रीन समझाने या कल्याण फ़ॉर्म भरने में आपकी मदद कर सकती हूँ।`;
+    return `"${fullUtterance}" के लिए बताइए कि क्या मैं इसे Google पर खोजूँ, YouTube पर देखूँ, या आप इसके बारे में कुछ और विस्तार से बताना चाहते हैं?`;
   }
   if (lang === 'kn') {
-    return `ನಾನು "${fullUtterance}" ಎಂದು ಕೇಳಿಸಿಕೊಂಡೆ, ಆದರೆ ಈ ವೆಬ್ ಡೆಮೊದಲ್ಲಿ ನಾನು ಇದನ್ನು ನೇರವಾಗಿ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ. ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಲು (YouTube/Google), ಮಾಹಿತಿ ಹುಡುಕಲು, WhatsApp ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಲು, ಪರದೆ ವಿವರಿಸಲು ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಲು ನಾನು ಸಹಾಯ ಮಾಡಬಲ್ಲೆ.`;
+    return `"${fullUtterance}" ಗಾಗಿ ನಾನು Google ನಲ್ಲಿ ಹುಡುಕಲೇ, YouTube ನಲ್ಲಿ ನೋಡಲೇ, ಅಥವಾ ನೀವು ಇದರ ಬಗ್ಗೆ ಇನ್ನಷ್ಟು ವಿವರವಾಗಿ ಹೇಳುತ್ತೀರಾ?`;
   }
-  return `I heard "${fullUtterance}", and I'm not able to perform that exact request directly in this browser demo. I can help you open websites like YouTube or Google, search for nearby places or information, prepare a WhatsApp message, explain this page, or help you fill out a welfare form—what would you like to try?`;
+  return `I heard "${fullUtterance}". Would you like me to search Google for it, find a video on YouTube, or tell me a bit more about how I can help?`;
+}
+
+export type MapsRefinementResult =
+  | {
+      matched: true;
+      task: AssistantTask;
+      replyText: string;
+      shouldExecuteNow: boolean;
+    }
+  | { matched: false };
+
+function extractLocationContextFromTask(task: AssistantTask): {
+  businessOrCategory: string | null;
+  location: string | null;
+} {
+  if (task.locationContext) {
+    return {
+      businessOrCategory: task.locationContext.businessOrCategory,
+      location: task.locationContext.location,
+    };
+  }
+  const raw = (task.searchQuery || task.target || '')
+    .replace(/\b(?:near me|nearby|closest)\b/gi, '')
+    .trim();
+  if (!raw || raw === 'Google Maps') {
+    return { businessOrCategory: null, location: null };
+  }
+  const split = raw.match(/^(.+?)\s+(?:near|in|at|around)\s+(.+)$/i);
+  if (split && split[1].trim() && split[2].trim()) {
+    return {
+      businessOrCategory: normalizePlaceNamePronunciation(split[1].trim()),
+      location: normalizePlaceNamePronunciation(split[2].trim()),
+    };
+  }
+  return { businessOrCategory: raw, location: null };
+}
+
+/**
+ * Structured Google Maps follow-up & location-refinement parser:
+ * - "Subway near Hampankatta, Mangalore." -> updates business + location ("Subway near Hampankatta, Mangalore")
+ * - "Somewhere near Hampankatta." / "Actually, near Kadri." / "In Mangalore." -> updates only location
+ * - "Show restaurants instead." / "Search for Subway specifically." -> updates only business/category
+ * - "Search there." -> confirms and executes current Maps query
+ */
+export function parseMapsRefinement(
+  rawInput: string,
+  baseTask: AssistantTask,
+  lang: LanguageCode = 'en'
+): MapsRefinementResult {
+  const cleanedRaw = rawInput.trim().replace(/[.!?।]+$/g, '').trim();
+  if (!cleanedRaw) return { matched: false };
+
+  const normalizedInput = normalizePlaceNamePronunciation(cleanedRaw);
+  const lower = normalizedInput.toLowerCase();
+  const prevCtx = extractLocationContextFromTask(baseTask);
+
+  // Guard against generic rejections or unrelated phrases
+  if (
+    /^(?:no|nope|cancel|stop|i don'?t know|not sure|never mind|tell me|nothing)\b/i.test(
+      lower
+    )
+  ) {
+    return { matched: false };
+  }
+
+  // 1. "Search there" / "Open Maps there"
+  if (
+    /^(?:please\s+)?(?:search|open|look|find|check)(?:\s+it)?\s+there(?:\s+now)?$/i.test(
+      lower
+    )
+  ) {
+    const query =
+      prevCtx.businessOrCategory && prevCtx.location
+        ? `${prevCtx.businessOrCategory} near ${prevCtx.location}`
+        : prevCtx.businessOrCategory || prevCtx.location || baseTask.target || 'places';
+    const nextTask: AssistantTask = {
+      ...baseTask,
+      application: 'Google Maps',
+      action: baseTask.action === 'directions' ? 'directions' : 'web_search',
+      target: query,
+      searchQuery: query,
+      locationContext: prevCtx,
+      locationIntent: prevCtx.location ? 'explicit_place' : baseTask.locationIntent,
+      requiresLocation: false,
+      locationStatus: 'not_needed',
+      externalUrl: buildSearchUrl(query, true, null),
+      externalLabel: `Search "${query}" on Google Maps`,
+      executionStatus: 'awaiting_confirmation',
+    };
+    return {
+      matched: true,
+      task: nextTask,
+      shouldExecuteNow: true,
+      replyText:
+        lang === 'hi'
+          ? `Google Maps पर "${query}" खोज रही हूँ।`
+          : lang === 'kn'
+            ? `Google Maps ನಲ್ಲಿ "${query}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+            : `Searching Google Maps for "${query}".`,
+    };
+  }
+
+  // 1b. Category/place follow-up referencing previous location ("What about hospitals there?", "Find cafes there")
+  if (prevCtx.location) {
+    const bizThereMatch = normalizedInput.match(
+      /^(?:what\s+about|how\s+about|find|search(?:\s+for)?|show(?:\s+me)?|check)\s+(.+?)\s+there$/i
+    ) || normalizedInput.match(/^(.+?)\s+there$/i);
+    if (bizThereMatch && bizThereMatch[1].trim()) {
+      const candidateBiz = normalizePlaceNamePronunciation(
+        bizThereMatch[1]
+          .replace(/^(?:some|any|the|nearby|nearest)\s+/i, '')
+          .trim()
+      );
+      if (
+        candidateBiz.length >= 2 &&
+        !/^(?:search|open|look|find|check|go|get|be|eat|stay)$/i.test(candidateBiz)
+      ) {
+        const query = `${candidateBiz} near ${prevCtx.location}`;
+        const nextTask: AssistantTask = {
+          ...baseTask,
+          rawInstruction: rawInput.trim(),
+          application: 'Google Maps',
+          action: 'web_search',
+          target: query,
+          searchQuery: query,
+          locationIntent: 'explicit_place',
+          locationContext: {
+            businessOrCategory: candidateBiz,
+            location: prevCtx.location,
+          },
+          requiresLocation: false,
+          locationStatus: 'not_needed',
+          externalUrl: buildSearchUrl(query, true, null),
+          externalLabel: `Search "${query}" on Google Maps`,
+          executionStatus: 'awaiting_confirmation',
+        };
+        return {
+          matched: true,
+          task: nextTask,
+          shouldExecuteNow: true,
+          replyText:
+            lang === 'hi'
+              ? `Google Maps पर "${query}" खोज रही हूँ।`
+              : lang === 'kn'
+                ? `Google Maps ನಲ್ಲಿ "${query}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+                : `Searching Google Maps for "${query}".`,
+        };
+      }
+    }
+  }
+
+  // 2. Category / Business override while keeping existing location:
+  // "Show restaurants instead." / "Search for Subway specifically."
+  const bizInsteadMatch =
+    normalizedInput.match(
+      /^(?:actually[,\s]+)?(?:show(?:\s+me)?|find|search(?:\s+for)?)\s+(.+?)\s+(?:instead|specifically|only)$/i
+    ) ||
+    normalizedInput.match(
+      /^(?:actually[,\s]+)?(?:show(?:\s+me)?|find|search(?:\s+for)?)\s+(.+?)\s+instead\b/i
+    );
+  if (bizInsteadMatch && bizInsteadMatch[1].trim()) {
+    const newBiz = normalizePlaceNamePronunciation(
+      bizInsteadMatch[1]
+        .replace(/^(?:some|a|an|the)\s+/i, '')
+        .trim()
+    );
+    if (newBiz.length >= 2 && !/^(?:somewhere|there|here)$/i.test(newBiz)) {
+      const keptLocation = prevCtx.location;
+      const query = keptLocation ? `${newBiz} near ${keptLocation}` : newBiz;
+      const nextTask: AssistantTask = {
+        ...baseTask,
+        rawInstruction: rawInput.trim(),
+        application: 'Google Maps',
+        action: 'web_search',
+        target: query,
+        searchQuery: query,
+        locationIntent: keptLocation ? 'explicit_place' : 'nearby',
+        locationContext: {
+          businessOrCategory: newBiz,
+          location: keptLocation,
+        },
+        requiresLocation: !keptLocation,
+        locationStatus: keptLocation ? 'not_needed' : baseTask.locationStatus,
+        externalUrl: buildSearchUrl(query, true, null),
+        externalLabel: `Search "${query}" on Google Maps`,
+        executionStatus: keptLocation ? 'awaiting_confirmation' : 'requires_permission',
+      };
+      return {
+        matched: true,
+        task: nextTask,
+        shouldExecuteNow: Boolean(keptLocation),
+        replyText: keptLocation
+          ? lang === 'hi'
+            ? `Google Maps पर "${query}" खोज रही हूँ।`
+            : lang === 'kn'
+              ? `Google Maps ನಲ್ಲಿ "${query}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+              : `Updated search to "${query}" on Google Maps.`
+          : lang === 'hi'
+            ? `ठीक है, मैं "${newBiz}" खोजूँगी। कृपया शहर या क्षेत्र बताएँ।`
+            : lang === 'kn'
+              ? `ಸರಿ, "${newBiz}" ಹುಡುಕುತ್ತೇನೆ. ದಯವಿಟ್ಟು ನಗರ ಅಥವಾ ಪ್ರದೇಶವನ್ನು ತಿಳಿಸಿ.`
+              : `Okay, searching for ${newBiz}. Please tell me which city or area to search in.`,
+      };
+    }
+  }
+
+  // 3. Location-only refinement while keeping business/category:
+  // "Somewhere near Hampankatta, Mangalore." / "Actually, near Kadri." / "In Mangalore." / "Near Hampankatta"
+  const locOnlyMatch = normalizedInput.match(
+    /^(?:actually[,\s]+)?(?:somewhere\s+)?(?:in|near|around|at)\s+(.+)$/i
+  );
+  if (locOnlyMatch && locOnlyMatch[1].trim()) {
+    const newLoc = normalizePlaceNamePronunciation(
+      locOnlyMatch[1].replace(/^(?:the\s+)?(?:area\s+of\s+)?/i, '').trim()
+    );
+    const prep = /\bin\b/i.test(normalizedInput.split(/\s+/)[0] === 'Actually,' ? normalizedInput.split(/\s+/)[1] || '' : normalizedInput.split(/\s+/)[0])
+      ? 'in'
+      : 'near';
+    if (
+      newLoc.length >= 2 &&
+      !/^(?:me|here|there|my location|current location)$/i.test(newLoc)
+    ) {
+      const keptBiz = prevCtx.businessOrCategory || 'restaurants';
+      const query = `${keptBiz} ${prep} ${newLoc}`;
+      const nextTask: AssistantTask = {
+        ...baseTask,
+        rawInstruction: rawInput.trim(),
+        application: 'Google Maps',
+        action: 'web_search',
+        target: query,
+        searchQuery: query,
+        locationIntent: 'explicit_place',
+        locationContext: {
+          businessOrCategory: keptBiz,
+          location: newLoc,
+        },
+        requiresLocation: false,
+        locationStatus: 'not_needed',
+        externalUrl: buildSearchUrl(query, true, null),
+        externalLabel: `Search "${query}" on Google Maps`,
+        executionStatus: 'awaiting_confirmation',
+      };
+      return {
+        matched: true,
+        task: nextTask,
+        shouldExecuteNow: true,
+        replyText:
+          lang === 'hi'
+            ? `Google Maps पर "${query}" खोज रही हूँ।`
+            : lang === 'kn'
+              ? `Google Maps ನಲ್ಲಿ "${query}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+              : `I updated the location to "${query}" on Google Maps.`,
+      };
+    }
+  }
+
+  // 4. Explicit Business/Category + Location replacement:
+  // "Subway near Hampankatta, Mangalore." / "Apollo Pharmacy in Kadri"
+  const strippedLead = normalizedInput
+    .replace(
+      /^(?:actually[,\s]+)?(?:search(?:\s+for)?|find|show(?:\s+me)?|try)\s+/i,
+      ''
+    )
+    .trim();
+  const bizAndLocMatch = strippedLead.match(
+    /^(.+?)\s+(near|in|at|around)\s+(.+)$/i
+  );
+  if (bizAndLocMatch && bizAndLocMatch[1].trim() && bizAndLocMatch[3].trim()) {
+    const rawBiz = bizAndLocMatch[1].trim();
+    const prep = bizAndLocMatch[2].toLowerCase();
+    const rawLoc = bizAndLocMatch[3].trim();
+    if (
+      !/^(?:somewhere|anywhere|something|anything|it|this|that)$/i.test(rawBiz) &&
+      !/^(?:me|here)$/i.test(rawLoc)
+    ) {
+      const cleanBiz = normalizePlaceNamePronunciation(rawBiz);
+      const cleanLoc = normalizePlaceNamePronunciation(rawLoc);
+      const query = `${cleanBiz} ${prep} ${cleanLoc}`;
+      const nextTask: AssistantTask = {
+        ...baseTask,
+        rawInstruction: rawInput.trim(),
+        application: 'Google Maps',
+        action: 'web_search',
+        target: query,
+        searchQuery: query,
+        locationIntent: 'explicit_place',
+        locationContext: {
+          businessOrCategory: cleanBiz,
+          location: cleanLoc,
+        },
+        requiresLocation: false,
+        locationStatus: 'not_needed',
+        externalUrl: buildSearchUrl(query, true, null),
+        externalLabel: `Search "${query}" on Google Maps`,
+        executionStatus: 'awaiting_confirmation',
+      };
+      return {
+        matched: true,
+        task: nextTask,
+        shouldExecuteNow: true,
+        replyText:
+          lang === 'hi'
+            ? `Google Maps पर "${query}" खोज रही हूँ।`
+            : lang === 'kn'
+              ? `Google Maps ನಲ್ಲಿ "${query}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+              : `Searching Google Maps for "${query}".`,
+      };
+    }
+  }
+
+  // 5. Bare city/area reply ONLY when actively waiting for location (`requires_permission`)
+  if (baseTask.executionStatus === 'requires_permission') {
+    const wordCount = normalizedInput.split(/\s+/).filter(Boolean).length;
+    if (wordCount >= 1 && wordCount <= 5) {
+      const cleanPlace = normalizePlaceNamePronunciation(normalizedInput);
+      const keptBiz = prevCtx.businessOrCategory || 'places';
+      const query = `${keptBiz} in ${cleanPlace}`;
+      const nextTask: AssistantTask = {
+        ...baseTask,
+        rawInstruction: rawInput.trim(),
+        application: 'Google Maps',
+        action: 'web_search',
+        target: query,
+        searchQuery: query,
+        locationIntent: 'explicit_place',
+        locationContext: {
+          businessOrCategory: keptBiz,
+          location: cleanPlace,
+        },
+        requiresLocation: false,
+        locationStatus: 'not_needed',
+        externalUrl: buildSearchUrl(query, true, null),
+        externalLabel: `Search "${query}" on Google Maps`,
+        executionStatus: 'awaiting_confirmation',
+      };
+      return {
+        matched: true,
+        task: nextTask,
+        shouldExecuteNow: true,
+        replyText:
+          lang === 'hi'
+            ? `Google Maps पर "${query}" खोज रही हूँ।`
+            : lang === 'kn'
+              ? `Google Maps ನಲ್ಲಿ "${query}" ಹುಡುಕುತ್ತಿದ್ದೇನೆ.`
+              : `Searching Google Maps for "${query}".`,
+      };
+    }
+  }
+
+  return { matched: false };
 }
 
 export function advanceTaskConversation(
@@ -2171,6 +3344,74 @@ export function advanceTaskConversation(
         replyText: `I prepared ${matchedApp.canonicalName}. Would you like me to proceed?`,
       };
     }
+  }
+
+  // Handle incomplete Alarm time / date slot filling
+  if (task.action === 'set_alarm' && task.executionStatus === 'needs_info') {
+    const expectingTimeFirst = task.missingParameters.includes('time');
+    const timeDetails = extractTimeDetailsFromText(reply, {
+      allowPeriodOnlyFallback: false,
+      allowBareHour: expectingTimeFirst,
+    });
+    const dateDetails = extractDateFromText(reply);
+
+    const nextTime = timeDetails.time24 || task.alarmDraft?.time || null;
+    const nextPeriod = timeDetails.period || task.alarmDraft?.period || null;
+    const nextDate = dateDetails.date || task.alarmDraft?.date || null;
+    const nextDateLabel = dateDetails.label || task.alarmDraft?.dateLabel || null;
+
+    const extractedAnything =
+      Boolean(timeDetails.time24) ||
+      Boolean(dateDetails.date) ||
+      (Boolean(timeDetails.period) && timeDetails.period !== task.alarmDraft?.period);
+
+    if (!extractedAnything) {
+      return {
+        task,
+        replyText: buildAlarmSlotPrompt(
+          (task.missingParameters.length > 0
+            ? task.missingParameters
+            : ['time', 'date']) as Array<'time' | 'date'>,
+          lang
+        ),
+      };
+    }
+
+    const nextMissing: Array<'time' | 'date'> = [];
+    if (!nextTime) nextMissing.push('time');
+    if (!nextDate) nextMissing.push('date');
+
+    const summaryParts: string[] = [];
+    if (nextDateLabel) summaryParts.push(nextDateLabel);
+    if (nextTime) summaryParts.push(nextTime);
+    if (nextPeriod) summaryParts.push(nextPeriod);
+    const alarmLabel =
+      summaryParts.length > 0 ? `Alarm (${summaryParts.join(' · ')})` : 'System Alarm';
+
+    const hasAll = nextMissing.length === 0;
+    const nextTask: AssistantTask = {
+      ...task,
+      target: alarmLabel,
+      alarmDraft: {
+        time: nextTime,
+        date: nextDate,
+        dateLabel: nextDateLabel,
+        period: nextPeriod,
+      },
+      missingParameters: nextMissing,
+      executionStatus: hasAll ? 'unavailable_on_web' : 'needs_info',
+    };
+
+    return {
+      task: nextTask,
+      replyText: hasAll
+        ? buildAlarmUnavailablePrompt(
+            nextDateLabel || nextDate!,
+            formatAlarmTimeDisplay(nextTime!, nextPeriod),
+            lang
+          )
+        : buildAlarmSlotPrompt(nextMissing, lang),
+    };
   }
 
   // Handle incomplete Calendar event date, time, and title
@@ -2253,17 +3494,24 @@ export function advanceTaskConversation(
     };
   }
 
-  // Handle incomplete search query (including scholarship education level follow-up)
+  // Handle incomplete search query (including recipe topic & scholarship education level follow-up)
   if (task.intent === 'search' && task.executionStatus === 'needs_info') {
-    const cleaned = reply
+    const correctionBody = extractCorrectionPayload(reply);
+    let cleaned = (correctionBody || reply)
       .replace(/^(search for|find|i want to search for|for|i am looking for|im looking for)\s+/i, '')
       .replace(/[.!?]+$/, '')
       .trim();
     if (cleaned.length < 2) {
       return {
         task,
-        replyText: buildSearchQuestion(lang),
+        replyText: buildSearchQuestion(lang, task.topicContext?.domain),
       };
+    }
+    if (
+      task.topicContext?.domain === 'recipe' &&
+      !/\brecipes?\b/i.test(cleaned)
+    ) {
+      cleaned = `${cleaned} recipes`;
     }
     const refinedQuery =
       task.action === 'scholarship_search' && !/scholarship/i.test(cleaned)
@@ -2276,7 +3524,9 @@ export function advanceTaskConversation(
       externalUrl:
         task.action === 'search_youtube'
           ? buildYouTubeSearchUrl(refinedQuery)
-          : task.externalUrl,
+          : task.action === 'search_spotify'
+            ? buildSpotifySearchUrl(refinedQuery)
+            : buildSearchUrl(refinedQuery, task.application === 'Google Maps', null),
       educationLevel: task.action === 'scholarship_search' ? cleaned : task.educationLevel,
       missingParameters: [],
       executionStatus: 'awaiting_confirmation',

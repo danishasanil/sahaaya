@@ -107,7 +107,8 @@ export type CommandCategory =
   | 'messaging'
   | 'screen_assistance'
   | 'navigation'
-  | 'application_task';
+  | 'application_task'
+  | 'SET_ALARM';
 
 export type TaskExecutionStatus =
   | 'ready'
@@ -129,6 +130,7 @@ export interface AssistantTask {
   rawInstruction: string;
   normalizedInstruction?: string;
   intent: CommandCategory;
+  semanticIntent?: string;
   application: string | null;
   action: string;
   target: string | null;
@@ -136,6 +138,10 @@ export interface AssistantTask {
   recipient?: string | null;
   messageContent: string | null;
   locationIntent?: LocationIntent;
+  locationContext?: {
+    businessOrCategory: string | null;
+    location: string | null;
+  } | null;
   requiredParameters: string[];
   missingParameters: string[];
   confirmationRequired: boolean;
@@ -144,7 +150,7 @@ export interface AssistantTask {
   externalUrl?: string | null;
   externalLabel?: string | null;
   requiresLocation?: boolean;
-  locationStatus?: 'not_needed' | 'granted' | 'denied' | 'unavailable';
+  locationStatus?: 'not_needed' | 'granted' | 'denied' | 'unavailable' | 'timeout';
   mathExpression?: string | null;
   mathResult?: string | null;
   calendarDraft?: {
@@ -155,14 +161,20 @@ export interface AssistantTask {
     time: string | null;
     needsTitle?: boolean;
   } | null;
-  educationLevel?: string | null;
-  semanticIntent?: string | null;
   alarmDraft?: {
-    time: string | null;
     date: string | null;
-    dateLabel: string | null;
-    period: 'morning' | 'afternoon' | 'evening' | 'night' | null;
+    dateLabel?: string | null;
+    time: string | null;
+    period?: 'morning' | 'afternoon' | 'evening' | 'night' | null;
   } | null;
+  topicContext?: {
+    domain: string;
+    subtopic?: string | null;
+    detail?: string | null;
+    turnCount?: number;
+  } | null;
+  targetLanguage?: LanguageCode;
+  educationLevel?: string | null;
 }
 
 export type UniversalLanguageMode = 'auto' | 'select' | 'custom';

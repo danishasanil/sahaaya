@@ -9,11 +9,12 @@ import {
 } from 'lucide-react';
 import { TRANSLATIONS } from '../i18n/translations';
 import { DemoExecutionSession, DemoExecutionStatus } from '../types/demoExecution';
-import { LanguageCode } from '../types/sahaaya';
+import { AssistantTask, LanguageCode } from '../types/sahaaya';
 
 interface DemoExecutionPanelProps {
   language: LanguageCode;
   session: DemoExecutionSession;
+  activeTask?: AssistantTask | null;
   onConfirm?: () => void;
   onCancel?: () => void;
 }
@@ -33,16 +34,22 @@ const DEMO_STATUS_LABELS: Record<DemoExecutionStatus, string> = {
 export function DemoExecutionPanel({
   language,
   session,
+  activeTask,
   onConfirm,
   onCancel,
 }: DemoExecutionPanelProps) {
   const t = TRANSLATIONS[language];
   const isWaiting = session.status === 'waiting_for_confirmation';
+  const isNeedsInfo = activeTask?.executionStatus === 'needs_info';
   const isRunning =
-    session.status === 'understanding_request' ||
-    session.status === 'preparing_application' ||
-    session.status === 'opening_application' ||
-    session.status === 'performing_action';
+    !isNeedsInfo &&
+    (session.status === 'understanding_request' ||
+      session.status === 'preparing_application' ||
+      session.status === 'opening_application' ||
+      session.status === 'performing_action');
+  const statusText = isNeedsInfo
+    ? t.assistant.taskInspector.statusLabels.needs_info
+    : DEMO_STATUS_LABELS[session.status];
 
   return (
     <section
@@ -104,7 +111,7 @@ export function DemoExecutionPanel({
                     : 'text-[#493451]'
               }`}
             >
-              {DEMO_STATUS_LABELS[session.status]}
+              {statusText}
             </span>
           </div>
         </div>
@@ -116,6 +123,52 @@ export function DemoExecutionPanel({
             {session.requestedAction}
           </span>
         </div>
+        {activeTask &&
+          (activeTask.recipient ||
+            activeTask.target ||
+            activeTask.messageContent ||
+            activeTask.searchQuery ||
+            activeTask.locationContext?.businessOrCategory ||
+            activeTask.locationContext?.location ||
+            activeTask.missingParameters.length > 0) && (
+            <div className="pt-1.5 border-t border-[var(--sahaaya-border)] space-y-1 text-xs">
+              {(activeTask.recipient || (activeTask.intent === 'messaging' && activeTask.target)) && (
+                <p className="text-[#302B33]">
+                  <span className="font-semibold text-[#5C5363]">Recipient:</span>{' '}
+                  {activeTask.recipient || activeTask.target}
+                </p>
+              )}
+              {activeTask.messageContent && (
+                <p className="text-[#302B33]">
+                  <span className="font-semibold text-[#5C5363]">Message:</span>{' '}
+                  “{activeTask.messageContent}”
+                </p>
+              )}
+              {activeTask.locationContext?.businessOrCategory && (
+                <p className="text-[#302B33]">
+                  <span className="font-semibold text-[#5C5363]">Business / Category:</span>{' '}
+                  {activeTask.locationContext.businessOrCategory}
+                </p>
+              )}
+              {activeTask.locationContext?.location && (
+                <p className="text-[#302B33]">
+                  <span className="font-semibold text-[#5C5363]">Location:</span>{' '}
+                  {activeTask.locationContext.location}
+                </p>
+              )}
+              {!activeTask.locationContext && activeTask.searchQuery && (
+                <p className="text-[#302B33]">
+                  <span className="font-semibold text-[#5C5363]">Query:</span>{' '}
+                  {activeTask.searchQuery}
+                </p>
+              )}
+              {activeTask.missingParameters.length > 0 && (
+                <p className="text-[#493451] font-semibold">
+                  Missing details: {activeTask.missingParameters.join(', ')}
+                </p>
+              )}
+            </div>
+          )}
       </div>
 
       {/* Explicit WhatsApp Confirmation Preview */}
@@ -184,7 +237,7 @@ export function DemoExecutionPanel({
       </ol>
 
       {/* Confirmation or Cancel Controls */}
-      {(isWaiting || isRunning) && (
+      {(isWaiting || isRunning || isNeedsInfo) && (
         <div className="flex flex-wrap gap-2 pt-1">
           {isWaiting && onConfirm && (
             <button

@@ -151,15 +151,13 @@ export interface TranslationBundle {
       emptyHint: string;
       instructionLabel: string;
       detectedTaskLabel: string;
-      applicationLabel: string;
-      requestedActionLabel: string;
       requiredInfoLabel: string;
       statusLabel: string;
       noneNeeded: string;
       confirmTaskButton: string;
       cancelTaskButton: string;
       openExternalButton: string;
-      categoryLabels: Record<
+        categoryLabels: Record<
         | 'general_conversation'
         | 'app_launch'
         | 'unknown_app'
@@ -167,7 +165,8 @@ export interface TranslationBundle {
         | 'messaging'
         | 'screen_assistance'
         | 'navigation'
-        | 'application_task',
+        | 'application_task'
+        | 'SET_ALARM',
         string
       >;
       statusLabels: Record<
@@ -295,7 +294,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
     welcome: {
       greeting: "Hello! We're here to make things easier.",
       description:
-        "Just speak naturally. I can help you open websites, search nearby places, prepare messages, understand what's on screen, or fill out forms.",
+        'Just speak naturally. Ask questions, search the web, open websites or apps, prepare messages, plan your day, or fill out forms.',
       demoBadgeText: 'Voice-First Accessibility Assistant · Interactive Web Demo',
       startButton: 'Start with Sahaaya',
       resumeButton: 'Continue with Sahaaya',
@@ -318,7 +317,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       subtitle: 'Answer one question at a time at your own pace, or type below.',
       generalModeTitle: 'General Voice Assistant',
       generalSubtitle:
-        'Speak naturally or type below—ask to open a website, search nearby, prepare a message, explain this page, or fill a form.',
+        'Speak naturally or type below—ask questions, discuss plans, search the web, open apps, or draft messages.',
       generalExamples: [
         'Open YouTube.',
         'Search for nearby hospitals.',
@@ -353,10 +352,10 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       networkErrorBody: 'Voice recognition needs an internet connection in this browser. You can type your answer below anytime.',
       missingVoiceNotice: 'Spoken audio in this language may use your device default voice if a regional voice pack is not installed.',
       initialGreeting:
-        "Hello! I'm Sahaaya. How can I help you today? You can ask me to search for something, open a website, prepare a message, or help you with a form.",
+        "Hello! I'm Sahaaya. What would you like help with today?",
       allFieldsDonePrompt: 'Wonderful! All nine details are now filled in. Would you like to review your application together?',
       helpMessage:
-        'You can ask me to "Open YouTube", "Search for nearby hospitals", "Prepare a WhatsApp message", "Explain what is on this page", or "Help me fill out a welfare application".',
+        'Just ask me naturally—you can ask questions, get help preparing or planning, search Google, YouTube, or Maps, draft a WhatsApp message, create calendar reminders, switch languages, or open a form.',
       stoppedMessage: 'I have paused listening and speaking. Take your time, and tap the microphone whenever you are ready.',
       updatedFieldReply: (label, value) => `Thank you. I have noted your ${label} as "${value}".`,
       unrecognizedReply: (fieldLabel, example) =>
@@ -407,11 +406,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       taskInspector: {
         sectionTitle: 'Detected Task',
         emptyHint:
-          'Try saying "Open YouTube", "Search for nearby hospitals", "Prepare a message", or "Help me fill out a form".',
+          'Speak or type any question, search, reminder, message, or website you need help with.',
         instructionLabel: 'Recognised instruction',
         detectedTaskLabel: 'Detected task',
-        applicationLabel: 'Application',
-        requestedActionLabel: 'Requested action',
         requiredInfoLabel: 'Required information',
         statusLabel: 'Current task status',
         noneNeeded: 'All details ready',
@@ -427,6 +424,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
           screen_assistance: 'Screen Assistance',
           navigation: 'Navigation',
           application_task: 'Welfare Application',
+          SET_ALARM: 'Set Alarm',
         },
         statusLabels: {
           ready: 'Ready',
@@ -624,7 +622,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
     welcome: {
       greeting: 'नमस्ते! हम आपके काम को आसान बनाने के लिए यहाँ हैं।',
       description:
-        'बस सहजता से बोलिए। मैं वेबसाइट खोलने, नज़दीकी जानकारी खोजने, संदेश तैयार करने, स्क्रीन समझाने या फ़ॉर्म भरने में आपकी मदद कर सकती हूँ।',
+        'बस सहजता से बोलिए। कोई भी सवाल पूछें, जानकारी खोजें, वेबसाइट खोलें, संदेश लिखें, योजना बनाएँ या फ़ॉर्म भरें।',
       demoBadgeText: 'आवाज़-आधारित डिजिटल सहायक · इंटरैक्टिव ब्राउज़र डेमो',
       startButton: 'सहाय के साथ शुरू करें',
       resumeButton: 'सहाय के साथ जारी रखें',
@@ -647,7 +645,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       subtitle: 'अपनी सुविधा से एक-एक प्रश्न का उत्तर दें, या नीचे लिखें।',
       generalModeTitle: 'सामान्य आवाज़ सहायक',
       generalSubtitle:
-        'सहजता से बोलें या लिखें—वेबसाइट खोलें, खोजें, संदेश तैयार करें, पेज समझें या फ़ॉर्म भरें।',
+        'सहजता से बोलें या लिखें—कोई भी सवाल पूछें, जानकारी खोजें, ऐप या वेबसाइट खोलें, संदेश लिखें या बात करें।',
       generalExamples: [
         'Open YouTube.',
         'Search for nearby hospitals.',
@@ -682,10 +680,10 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       networkErrorBody: 'वॉइस पहचान के लिए इंटरनेट की आवश्यकता है। आप नीचे लिखकर भी आसानी से जवाब दे सकते हैं।',
       missingVoiceNotice: 'यदि आपके डिवाइस में हिन्दी आवाज़ पैक नहीं है, तो पढ़ने के लिए डिवाइस की डिफ़ॉल्ट आवाज़ का उपयोग होगा।',
       initialGreeting:
-        'नमस्ते! मैं सहाय हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ? आप मुझसे कुछ खोजने, वेबसाइट खोलने, संदेश तैयार करने या फॉर्म भरने में मदद मांग सकते हैं।',
+        'नमस्ते! मैं सहाय हूँ। आज मैं आपकी क्या मदद कर सकती हूँ?',
       allFieldsDonePrompt: 'बहुत बढ़िया! सभी 9 जानकारियाँ भर दी गई हैं। क्या आप अब अपने आवेदन की समीक्षा करना चाहेंगे?',
       helpMessage:
-        'आप कह सकते हैं: "Open YouTube", "Search for nearby hospitals", "Prepare a message", "Explain what is on this page", या "Help me fill out a form"।',
+        'बस सहजता से पूछें—आप कोई सवाल पूछ सकते हैं, इंटरव्यू या यात्रा की योजना बना सकते हैं, Google या YouTube पर खोज सकते हैं, WhatsApp संदेश तैयार कर सकते हैं, भाषा बदल सकते हैं या फ़ॉर्म भर सकते हैं।',
       stoppedMessage: 'मैंने सुनना और बोलना रोक दिया है। आराम से समय लें, और तैयार होने पर माइक दबाएँ।',
       updatedFieldReply: (label, value) => `धन्यवाद। मैंने आपका ${label} "${value}" दर्ज कर लिया है।`,
       unrecognizedReply: (fieldLabel, example) =>
@@ -736,11 +734,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       taskInspector: {
         sectionTitle: 'पहचाना गया कार्य',
         emptyHint:
-          'बोलकर देखें: "Open YouTube", "Search for nearby hospitals", "Prepare a message", या "Help me fill out a form"।',
+          'कोई भी सवाल पूछें, जानकारी खोजें, संदेश लिखें, रिमाइंडर बनाएँ या वेबसाइट खोलें।',
         instructionLabel: 'समझा गया निर्देश',
         detectedTaskLabel: 'पहचाना गया कार्य',
-        applicationLabel: 'ऐप / सेवा',
-        requestedActionLabel: 'अनुरोधित कार्य',
         requiredInfoLabel: 'आवश्यक जानकारी',
         statusLabel: 'कार्य की स्थिति',
         noneNeeded: 'सभी जानकारी तैयार',
@@ -756,6 +752,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
           screen_assistance: 'स्क्रीन सहायता',
           navigation: 'नेविगेशन',
           application_task: 'कल्याण आवेदन',
+          SET_ALARM: 'अलार्म सेट करें',
         },
         statusLabels: {
           ready: 'तैयार',
@@ -953,7 +950,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
     welcome: {
       greeting: 'ನಮಸ್ಕಾರ! ನಿಮ್ಮ ಕೆಲಸವನ್ನು ಸುಲಭಗೊಳಿಸಲು ನಾವಿದ್ದೇವೆ.',
       description:
-        'ಸಹಜವಾಗಿ ಮಾತನಾಡಿ. ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಲು, ಹತ್ತಿರದ ಮಾಹಿತಿ ಹುಡುಕಲು, ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಲು, ಪರದೆ ವಿವರಿಸಲು ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಲು ನಾನು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ.',
+        'ಸಹಜವಾಗಿ ಮಾತನಾಡಿ. ಯಾವುದೇ ಪ್ರಶ್ನೆ ಕೇಳಿ, ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಿರಿ, ಮಾಹಿತಿ ಹುಡುಕಿ, ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಿ, ಯೋಜನೆ ಮಾಡಿ ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ.',
       demoBadgeText: 'ಧ್ವನಿ-ಆಧಾರಿತ ಡಿಜಿಟಲ್ ಸಹಾಯಕ · ಇಂಟರಾಕ್ಟಿವ್ ಬ್ರೌಸರ್ ಡೆಮೊ',
       startButton: 'ಸಹಾಯ ಜೊತೆ ಪ್ರಾರಂಭಿಸಿ',
       resumeButton: 'ಸಹಾಯ ಜೊತೆ ಮುಂದುವರಿಸಿ',
@@ -976,7 +973,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       subtitle: 'ನಿಮ್ಮ ವೇಗದಲ್ಲಿ ಒಂದೊಂದೇ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸಿ, ಅಥವಾ ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ.',
       generalModeTitle: 'ಸಾಮಾನ್ಯ ಧ್ವನಿ ಸಹಾಯಕ',
       generalSubtitle:
-        'ಸಹಜವಾಗಿ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ—ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಿರಿ, ಹುಡುಕಿ, ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಿ, ಪುಟ ವಿವರಿಸಿ ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ.',
+        'ಸಹಜವಾಗಿ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ—ಯಾವುದೇ ಪ್ರಶ್ನೆ ಕೇಳಿ, ಮಾಹಿತಿ ಹುಡುಕಿ, ಆ್ಯಪ್ ತೆರೆಯಿರಿ ಅಥವಾ ಸಂದೇಶ ಬರೆಯಿರಿ.',
       generalExamples: [
         'Open YouTube.',
         'Search for nearby hospitals.',
@@ -1011,10 +1008,10 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       networkErrorBody: 'ಧ್ವನಿ ಗುರುತಿಸಲು ಇಂಟರ್ನೆಟ್ ಅಗತ್ಯವಿದೆ. ನೀವು ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ ಉತ್ತರಿಸಬಹುದು.',
       missingVoiceNotice: 'ನಿಮ್ಮ ಸಾಧನದಲ್ಲಿ ಕನ್ನಡ ಧ್ವನಿ ಪ್ಯಾಕ್ ಇಲ್ಲದಿದ್ದರೆ, ಓದಲು ಸಾಧನದ ಸಾಮಾನ್ಯ ಧ್ವನಿಯನ್ನು ಬಳಸಲಾಗುತ್ತದೆ.',
       initialGreeting:
-        'ನಮಸ್ಕಾರ! ನಾನು ಸಹಾಯಾ. ಇಂದು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ? ನೀವು ಮಾಹಿತಿ ಹುಡುಕಲು, ವೆಬ್ಸೈಟ್ ತೆರೆಯಲು, ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಲು ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಲು ನನ್ನನ್ನು ಕೇಳಬಹುದು.',
+        'ನಮಸ್ಕಾರ! ನಾನು ಸಹಾಯಾ. ಇಂದು ನಾನು ನಿಮಗೆ ಏನು ಸಹಾಯ ಮಾಡಲಿ?',
       allFieldsDonePrompt: 'ತುಂಬಾ ಒಳ್ಳೆಯದು! ಎಲ್ಲಾ 9 ವಿವರಗಳು ಭರ್ತಿಯಾಗಿವೆ. ಈಗ ನಿಮ್ಮ ಅರ್ಜಿಯನ್ನು ಪರಿಶೀಲಿಸೋಣವೇ?',
       helpMessage:
-        'ನೀವು ಹೀಗೆ ಹೇಳಬಹುದು: "Open YouTube", "Search for nearby hospitals", "Prepare a message", "Explain what is on this page", ಅಥವಾ "Help me fill out a form".',
+        'ಸಹಜವಾಗಿ ಕೇಳಿ—ನೀವು ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಬಹುದು, ಯೋಜನೆ ಮಾಡಬಹುದು, Google ಅಥವಾ YouTube ನಲ್ಲಿ ಹುಡುಕಬಹುದು, WhatsApp ಸಂದೇಶ ಸಿದ್ಧಪಡಿಸಬಹುದು, ಭಾಷೆ ಬದಲಾಯಿಸಬಹುದು ಅಥವಾ ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಬಹುದು.',
       stoppedMessage: 'ನಾನು ಕೇಳುವುದನ್ನು ಮತ್ತು ಮಾತನಾಡುವುದನ್ನು ನಿಲ್ಲಿಸಿದ್ದೇನೆ. ನಿಧಾನವಾಗಿ ಸಿದ್ಧರಾದಾಗ ಮೈಕ್ ಒತ್ತಿರಿ.',
       updatedFieldReply: (label, value) => `ಧನ್ಯವಾದಗಳು. ನಿಮ್ಮ ${label} ಅನ್ನು "${value}" ಎಂದು ನಮೂದಿಸಿದ್ದೇನೆ.`,
       unrecognizedReply: (fieldLabel, example) =>
@@ -1065,11 +1062,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
       taskInspector: {
         sectionTitle: 'ಗುರುತಿಸಿದ ಕಾರ್ಯ',
         emptyHint:
-          'ಹೀಗೆ ಹೇಳಿ ನೋಡಿ: "Open YouTube", "Search for nearby hospitals", "Prepare a message", ಅಥವಾ "Help me fill out a form".',
+          'ಯಾವುದೇ ಪ್ರಶ್ನೆ ಕೇಳಿ, ಹುಡುಕಿ, ಸಂದೇಶ ಬರೆಯಿರಿ, ರಿಮೈಂಡರ್ ಸೇರಿಸಿ ಅಥವಾ ವೆಬ್‌ಸೈಟ್ ತೆರೆಯಿರಿ.',
         instructionLabel: 'ಗುರುತಿಸಿದ ಸೂಚನೆ',
         detectedTaskLabel: 'ಗುರುತಿಸಿದ ಕಾರ್ಯ',
-        applicationLabel: 'ಆ್ಯಪ್ / ಸೇವೆ',
-        requestedActionLabel: 'ವಿನಂತಿಸಿದ ಕ್ರಿಯೆ',
         requiredInfoLabel: 'ಅಗತ್ಯವಿರುವ ಮಾಹಿತಿ',
         statusLabel: 'ಕಾರ್ಯದ ಸ್ಥಿತಿ',
         noneNeeded: 'ಎಲ್ಲಾ ವಿವರ ಸಿದ್ಧವಾಗಿದೆ',
@@ -1085,6 +1080,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
           screen_assistance: 'ಪರದೆ ಸಹಾಯ',
           navigation: 'ನ್ಯಾವಿಗೇಷನ್',
           application_task: 'ಕಲ್ಯಾಣ ಅರ್ಜಿ',
+          SET_ALARM: 'ಅಲಾರಂ ಸೆಟ್ ಮಾಡಿ',
         },
         statusLabels: {
           ready: 'ಸಿದ್ಧವಾಗಿದೆ',
